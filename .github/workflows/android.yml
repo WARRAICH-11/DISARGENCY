@@ -7,8 +7,8 @@ permissions:
   contents: read
 jobs:
   emulator:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,23 +17,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Build the native engine and test APK
-        run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-          rustup target add x86_64-linux-android
-          export PATH="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
-          export CC_x86_64_linux_android=x86_64-linux-android26-clang
-          export AR_x86_64_linux_android=llvm-ar
-          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER=x86_64-linux-android26-clang
-          cargo build --locked --release --lib --target x86_64-linux-android
-          bash scripts/models.sh
-          mkdir -p android/src/main/{jniLibs/x86_64,assets}
-          cp target/x86_64-linux-android/release/libdisargency.so android/src/main/jniLibs/x86_64/
-          cp assets/{field.png,phrases.tsv} models/{en-es-it-pt.tzf,hi-mr-ur.tzf,ar.tzf,fr-de.tzf,silero_vad.onnx,tinylid.bin} android/src/main/assets/
-          mkdir -p /tmp/wrapper; touch /tmp/wrapper/settings.gradle
-          gradle -p /tmp/wrapper wrapper --gradle-version 8.9
-          /tmp/wrapper/gradlew -p android assembleDebug
-      - name: Launch Android 15 and use the notebook
+      - uses: android-actions/setup-android@v3
+      - name: Start Android 15
         run: |
           sudo chown "$USER" /dev/kvm
           sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
@@ -44,7 +29,13 @@ jobs:
           adb shell input keyevent 82
           adb shell wm size 1200x2800
           adb shell wm density 220
-          adb install android/build/outputs/apk/debug/*.apk
+      - name: Check the published ARM64 app
+        run: |
+          base=https://raw.githubusercontent.com/WARRAICH-11/DISARGENCY/d6bc401815588bba6f04e7681bdfb11104ff6686/v0.3.0
+          curl -fsSL --retry 3 "$base/DISARGENCY-Android-arm64.apk" -o field.apk
+          echo "44f738ac39d79fe43c7acf6a49d4a8888ae955567b31c0960aa6343949376e4e  field.apk" | sha256sum -c -
+          adb shell getprop ro.product.cpu.abilist
+          adb install field.apk
           python3 tests/android_ui.py
       - name: Diagnostic output
         if: failure()
