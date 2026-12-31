@@ -2,6 +2,7 @@ name: iOS build
 on:
   workflow_dispatch:
   push:
+    branches: [ios-validation]
     paths: ['ios/**', 'src/**', '.github/workflows/ios.yml']
 permissions:
   contents: read
@@ -19,3 +20,32 @@ jobs:
           cd ios
           xcodegen generate
           xcodebuild -project Disargency.xcodeproj -scheme Disargency -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO build
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: brew install xcodegen
+      - name: Build and launch the app on an iPhone simulator
+        run: |
+          rustup target add aarch64-apple-ios-sim
+          bash scripts/models.sh
+          cargo build --locked --lib --release --target aarch64-apple-ios-sim
+          cd ios
+          sed -i '' 's@aarch64-apple-ios/@aarch64-apple-ios-sim/@' project.yml
+          xcodegen generate
+          id=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(x["udid"] for key,items in json.load(sys.stdin)["devices"].items() if "iOS" in key for x in items if x["name"].startswith("iPhone")))')
+          xcrun simctl boot "$id"
+          xcodebuild -project Disargency.xcodeproj -scheme Disargency -destination "platform=iOS Simulator,id=$id" -derivedDataPath /tmp/build -configuration Debug ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" /tmp/build/Build/Products/Debug-iphonesimulator/Disargency.app
+          pid=$(xcrun simctl launch "$id" org.disargency.field | awk '{print $NF}')
+          sleep 8
+          kill -0 "$pid"
+          xcrun simctl io "$id" screenshot /tmp/iphone.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iphone-preview
+          path: /tmp/iphone.png

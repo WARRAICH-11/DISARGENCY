@@ -46,12 +46,25 @@ struct Phrasebook: View {
 }
 
 struct Intake: View {
-    @State private var pass = "", turns = "", concern = "", location = "", action = ""
-    @State private var secret = "", endpoint = "", token = ""
-    @State private var status = "", history = "", language = ""
-    @State private var reviewed = false, consent = false, busy = false, group = false
+    @State private var pass = ""
+    @State private var turns = ""
+    @State private var concern = ""
+    @State private var location = ""
+    @State private var action = ""
+    @State private var secret = ""
+    @State private var endpoint = ""
+    @State private var token = ""
+    @State private var status = ""
+    @State private var history = ""
+    @State private var language = ""
+    @State private var reviewed = false
+    @State private var consent = false
+    @State private var busy = false
+    @State private var group = false
     @State private var recorder: AVAudioRecorder?
-    @State private var picking = false, saving = false, sharing = false
+    @State private var picking = false
+    @State private var saving = false
+    @State private var sharing = false
     @State private var operation = ""
     @State private var document: EncryptedDocument?
     @State private var generation = UUID()
