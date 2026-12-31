@@ -6,6 +6,8 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - App
+      - path: ../models/fr-de.tzf
+        buildPhase: resources
       - path: ../models/en-es-it-pt.tzf
         buildPhase: resources
       - path: ../models/silero_vad.onnx

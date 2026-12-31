@@ -8,3 +8,10 @@ local.properties
 *.xcodeproj/
 android/src/main/assets/
 android/src/main/jniLibs/
+.venv/
+__pycache__/
+/libdisargency.so
+/*.wav
+*.p12
+*.jks
+*.keystore

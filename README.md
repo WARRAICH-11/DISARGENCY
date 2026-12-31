@@ -1,75 +1,53 @@
-# DISARGENCY
+<p align="center"><img src="assets/field.png" width="100%" alt="Field worker overlooking a mountain valley and a camp beside a river"></p>
 
-Offline field notes for a responder working without a network. Capture a short conversation, verify the details with the person, then record the reported concern, meeting point and next action. The notebook works without models or an account on desktop.
+<h1 align="center">DISARGENCY</h1>
 
-**Engineering prototype. Use synthetic data only.** No medical decisions, translation, speaker identification or emergency dispatch. Never delay care for data entry. See the [master product prompt](MASTER_PROMPT.md) for design goals and release gates.
+<p align="center"><strong>Offline field notes for humanitarian teams</strong><br>Capture a conversation, confirm what someone needs and hand off an encrypted notebook.</p>
 
-## Try the desktop app
+<p align="center">
+<a href="https://raw.githubusercontent.com/WARRAICH-11/DISARGENCY/23098479f620ad15498d86eeb7f5769a06236c65/v0.2.0/DISARGENCY-Android-arm64.apk"><img src="assets/android.svg" width="212" alt="Download Android ARM64 APK"></a>
+<a href="https://raw.githubusercontent.com/WARRAICH-11/DISARGENCY/23098479f620ad15498d86eeb7f5769a06236c65/v0.2.0/DISARGENCY-Linux-x86_64.tar.gz"><img src="assets/linux.svg" width="212" alt="Download Linux x86-64 desktop app"></a>
+<a href="https://github.com/WARRAICH-11/DISARGENCY/archive/refs/heads/main.zip"><img src="assets/source.svg" width="212" alt="Download complete source ZIP"></a>
+</p>
 
-Use a recent stable Rust toolchain with a C compiler and an OpenGL desktop (X11 or XWayland on Linux). From the repository root run
+<p align="center"><a href="SHA256SUMS">Verify downloads</a> · <a href="GUIDE.md">Field guide</a> · <a href="BUILD.md">Build from source</a> · <a href="https://github.com/WARRAICH-11/DISARGENCY/issues">Report a problem</a></p>
 
-```sh
-cargo run --locked --release --features desktop --bin field
-```
+> **0.2.0 evaluation release · Synthetic data only.** The Linux app was exercised on a virtual display. The Android APK passed signing and alignment checks and awaits testing on physical devices. DISARGENCY has no clinical or independent security validation. It does not diagnose, rank urgency or dispatch help.
 
-Choose a long unique passphrase. The notebook lives at `./field.sqlite`. Keep the working directory consistent. There is no password reset. Try “Needs drinking water”, “West gate”, “Meet the water team”. Confirm review, save, lock and reopen. Search for “gate” in Notebook.
+## Work through a handoff
 
-### Add speech before going offline
+A visitor needs water and a place to rest. With permission, a responder records a short conversation or types the request, confirms a safe meeting point and agrees on a next step. The next team imports the encrypted notes without needing a network or an account.
 
-Run `bash scripts/models.sh` with curl, gzip and sha256sum or shasum. It downloads and verifies tinylid, Silero VAD and one English/Spanish/Italian/Portuguese pack. The application itself makes no network requests. For other compatible packs, decompress the upstream model under `models/<language-code>.tzf` and verify its provenance. Installed models are trusted inputs.
+Both downloads include **English, Spanish, Italian, Portuguese, French and German** speech models. The application processes audio locally. Language estimates can be wrong. Check the transcript with the speaker and use an interpreter whenever meaning is uncertain.
 
-Expand Voice notes and enter a mono PCM16 16 kHz WAV path (120 seconds maximum). Leave the language blank or specify a supported code like `es`. Desktop imports existing files. It does not record or remove them.
+<p align="center"><img src="assets/desktop.png" width="780" alt="Linux intake screen showing a fictional request for water and a meeting point"></p>
 
-Silero finds speech spans. Tinylid estimates one language for the clip. The matching tinyasr model decodes each span. Times indicate pauses, **not speaker changes**. Add speaker labels manually. Record separate clips when switching languages. The percentage estimates language only. Verify names, negations, numbers and locations. In a synthetic English test, “and a safe place” became “in a safe place” despite a 94% language estimate. Use an interpreter when needed. Many scripts require additional fonts or shaping support.
+## Choose a platform
 
-### Hand off a notebook
+| Capability | Linux x86-64 | Android ARM64 | iOS source |
+|---|---|---|---|
+| Typed intake and encrypted note storage | Yes | Yes | Implemented |
+| Microphone transcription | FFmpeg and PulseAudio | Native | Implemented |
+| WAV import and language override | Yes | — | — |
+| Six-language phrasebook | Yes | Yes | — |
+| Encrypted file exchange | Yes | Yes | — |
+| Anonymous voice grouping for WAV | Optional model | — | — |
+| English to Spanish translation | Optional model | — | — |
+| HTTPS snapshot sync | Optional command line | — | — |
 
-On desktop, open Handoff. Confirm permission to share **every note** and export to a new file such as `team-01.bundle`. Use a fresh long transfer passphrase and deliver it via a separate trusted channel. Import on another desktop with the transfer passphrase. The receiving notebook keeps its own key. Reimporting the same file adds zero notes.
+**Android** · Verify the APK checksum, install it on a compatible test device and grant microphone access only when recording. The APK is signed with an evaluation key.
 
-The queue is a grow-only set CRDT of immutable records with random IDs. Merges are transactional. A different body with an existing ID aborts the import. There is no server, acknowledgement, deletion, withdrawal or correction propagation. Export includes previously imported records. Large transfers are loaded into memory. Use only small trusted bundles.
+**Linux** · Extract the archive to a private writable folder and run `./Start`. Use X11 or XWayland with OpenGL. Keep the folder together because it holds the local notebook. [Install optional tools and configure transfers](GUIDE.md).
 
-### Security boundaries
+## How it works
 
-Argon2id derives keys from passphrases with random salts. XChaCha20-Poly1305 authenticates and encrypts each payload before SQLite insertion and encrypts the transfer separately. SQLite metadata, IDs, counts, ordering and sizes remain visible. This does not detect record removal or rollback. No sender signature, secure memory wiping, hardware key storage or automatic lock. A compromised or unlocked device can disclose data. Mobile temporary recordings may survive a crash. Backups, screenshots and keyboards need device-specific review. No independent security or clinical evaluation.
+- **Speech** uses [tinyasr](https://github.com/dkaraush/tinyasr) with Silero voice activity detection and tinylid. Pause boundaries are approximate. Optional speaker labels are anonymous estimates.
+- **Storage** uses Argon2id and XChaCha20-Poly1305 to encrypt individual records before writing them to SQLite. Metadata remains visible.
+- **Handoff** merges immutable records as a grow-only set. Repeating an import adds no duplicates. Transfers include every record. Deletions and withdrawals do not propagate.
+- **Source** includes the [shared Rust engine](src/lib.rs), [egui desktop client](src/main.rs), [Android client](android), [iOS client](ios), [build tools](scripts) and [tests](tests). Model downloads are separate from the source archive.
 
-## Mobile development builds
+## Contribute
 
-Both clients use the Rust library through `field_call` and `field_free`. They support short microphone clips, manual intake and local notebook review. Transfer operations exist in Rust but have no mobile UI. **Native clients are unverified source builds.** Use a test device. Install models first. Run commands from repository root.
+Use fictional data in reports. Include the platform, build, language and steps needed to reproduce the problem. Reports on transcription errors, accessibility and interrupted handoffs are particularly helpful.
 
-**Android arm64** requires JDK 17, Android SDK 35, NDK, Gradle 8.9 and cargo-ndk. Set ANDROID_HOME and ANDROID_NDK_HOME.
-
-```sh
-rustup target add aarch64-linux-android
-cargo install cargo-ndk
-cargo ndk -t arm64-v8a -p 26 -o android/src/main/jniLibs build --release --lib
-mkdir -p android/src/main/assets
-cp models/{en-es-it-pt.tzf,silero_vad.onnx,tinylid.bin} android/src/main/assets/
-gradle -p android assembleDebug
-```
-
-**iOS arm64** requires macOS, Xcode, XcodeGen and device signing.
-
-```sh
-rustup target add aarch64-apple-ios
-cargo build --release --lib --target aarch64-apple-ios
-(cd ios && xcodegen generate && open Disargency.xcodeproj)
-```
-
-Choose a signing team, unique bundle ID and physical device. Before any pilot test permission denial, backgrounding, interrupted writes, low storage, noisy multilingual speech and recovery across both platforms.
-
-## Verify
-
-```sh
-cargo test --locked --features desktop
-# With models installed
-cargo test --locked --features desktop -- --include-ignored
-cargo build --locked --features desktop
-# Linux host with Python 3 and FFmpeg with flite
-python3 scripts/smoke.py
-```
-
-The smoke test exercises mobile PCM and WAV requests through the actual shared library, then saves and reads a synthetic note. It does not exercise native permissions, UI or microphones.
-
-## Attribution
-
-Apache-2.0. The vendored Rust source, headers and documentation come from [dkaraush/tinyasr at c2e03f2](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84). See [upstream licensing and attribution](vendor/tinyasr/README.md#license). Model weights are downloaded separately. Review dependency and model terms before distributing binaries.
+[Apache 2.0](LICENSE) · [Vendored tinyasr license and attribution](vendor/tinyasr/README.md#license) · [JNA](https://github.com/java-native-access/jna) · Optional language tools use [Argos Translate](https://www.argosopentech.com/), [CTranslate2](https://github.com/OpenNMT/CTranslate2) and [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).

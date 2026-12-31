@@ -168,6 +168,9 @@ pub fn transcribe(root: &Path, pcm: &[f32], language: &str) -> Result<String> {
     if !pack.exists() && ["en", "es", "it", "pt"].contains(&lang.as_str()) {
         pack = root.join("en-es-it-pt.tzf");
     }
+    if !pack.exists() && ["fr", "de"].contains(&lang.as_str()) {
+        pack = root.join("fr-de.tzf");
+    }
     let model = Models::load_file(pack, vad)
         .map_err(|e| anyhow!("{lang} ({label}) • install or check model: {e}"))?;
     let mut out = String::new();

@@ -1,0 +1,75 @@
+# Build and test
+
+Use stable Rust 1.101, a C toolchain and Git. Download the six-language pack with `bash scripts/models.sh` while online. The script checks the upstream archives against pinned SHA-256 digests. No weights, credentials or signing keys are tracked on main.
+
+## Linux desktop
+
+```sh
+cargo build --release --locked --features desktop
+cargo run --release --locked --features desktop --bin field
+bash scripts/package-linux.sh
+```
+
+Use X11 or XWayland with OpenGL. The archive is written to target. Run the extracted Start executable from a trusted directory. See [the guide](GUIDE.md) for optional models and network setup. Desktop developers running the sync tool from source must copy target/release/libdisargency.so to the project root first.
+
+## Android ARM64
+
+Use JDK 21, SDK platform 35, build-tools 35.0.0 and NDK r27c on Linux x86-64. Set ANDROID_HOME and ANDROID_NDK_HOME to your installations.
+
+```sh
+rustup target add aarch64-linux-android
+export PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+export CC_aarch64_linux_android=aarch64-linux-android26-clang
+export AR_aarch64_linux_android=llvm-ar
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=aarch64-linux-android26-clang
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+cargo build --locked --release --lib --target aarch64-linux-android
+```
+
+For a debug APK with Gradle 8.9, run the following.
+
+```sh
+mkdir -p android/src/main/{jniLibs/arm64-v8a,assets}
+cp target/aarch64-linux-android/release/libdisargency.so android/src/main/jniLibs/arm64-v8a/
+cp assets/* models/{en-es-it-pt.tzf,fr-de.tzf,silero_vad.onnx,tinylid.bin} android/src/main/assets/
+gradle -p android assembleDebug
+```
+
+For the published build method, extract [JNA 5.16.0 AAR](https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.16.0/jna-5.16.0.aar) to a clean directory and set JNA to its absolute path. Set KEYSTORE to your own single-key keystore and PASSWORD_FILE to its private password file outside the repository. This method uses javac, D8, AAPT2, zipalign and apksigner directly.
+
+```sh
+export BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+bash scripts/package-android.sh
+```
+
+## iOS source
+
+Use macOS, Xcode, XcodeGen and a physical ARM64 test device. Configure a signing team and a unique bundle identifier in Xcode. This target has not been compiled here.
+
+```sh
+rustup target add aarch64-apple-ios
+cargo build --release --locked --lib --target aarch64-apple-ios
+(cd ios && xcodegen generate && open Disargency.xcodeproj)
+```
+
+## Verification
+
+Run from the repository root after fetching models. Speech tests need FFmpeg with flite. HTTPS tests use a temporary self-signed certificate and a loopback server. The optional voice test requires the extra models.
+
+```sh
+cargo fmt --check
+cargo test --locked --features desktop -- --include-ignored
+cargo build --locked --features desktop
+cargo build --locked --release --features desktop
+python3 scripts/smoke.py
+python3 tests/sync_test.py
+python3 tests/https_test.py
+bash scripts/install-extras.sh
+for voice in slt kal; do
+  ffmpeg -loglevel error -f lavfi -i "flite=text='I need clean drinking water and a safe place to sleep tonight. Please meet me near the old school.':voice=$voice" -ar 16000 "$voice.wav"
+done
+.venv/bin/python tests/voices.py slt.wav kal.wav
+```
+
+Before a field pilot, test permissions, lifecycle interruptions, accessibility, local dialects, low storage and power loss on physical devices. Obtain independent clinical, safeguarding and security review. No real records in test reports or issues.
