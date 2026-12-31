@@ -164,7 +164,11 @@ pub fn transcribe(root: &Path, pcm: &[f32], language: &str) -> Result<String> {
         lang.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
         "Invalid language"
     );
-    let model = Models::load_file(root.join(format!("{lang}.tzf")), vad)
+    let mut pack = root.join(format!("{lang}.tzf"));
+    if !pack.exists() && ["en", "es", "it", "pt"].contains(&lang.as_str()) {
+        pack = root.join("en-es-it-pt.tzf");
+    }
+    let model = Models::load_file(pack, vad)
         .map_err(|e| anyhow!("{lang} ({label}) • install or check model: {e}"))?;
     let mut out = String::new();
     for (start, end) in ranges {
@@ -186,8 +190,10 @@ pub fn transcribe(root: &Path, pcm: &[f32], language: &str) -> Result<String> {
     Ok(out)
 }
 
-#[cfg(feature = "desktop")]
 pub fn wav(path: &str, lang: &str) -> Result<String> {
+    wav_at(Path::new("models"), Path::new(path), lang)
+}
+fn wav_at(root: &Path, path: &Path, lang: &str) -> Result<String> {
     let mut r = hound::WavReader::open(path)?;
     let s = r.spec();
     ensure!(
@@ -201,7 +207,7 @@ pub fn wav(path: &str, lang: &str) -> Result<String> {
         .samples::<i16>()
         .map(|v| v.map(|x| x as f32 / 32768.))
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    transcribe(Path::new("models"), &pcm, lang)
+    transcribe(root, &pcm, lang)
 }
 
 use serde_json::{Value, json};
@@ -210,6 +216,13 @@ fn dispatch(raw: &str) -> Result<Value> {
     let req: Value = serde_json::from_str(raw)?;
     let field = |k: &str| req[k].as_str().unwrap_or_default();
     let root = Path::new(field("root"));
+    if field("op") == "wav" {
+        return Ok(json!(wav_at(
+            Path::new(field("models")),
+            &root.join("capture.wav"),
+            field("language")
+        )?));
+    }
     if field("op") == "speech" {
         let data = fs::read(root.join("capture.pcm"))?;
         let samples = data

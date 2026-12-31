@@ -2,3 +2,9 @@
 *.sqlite*
 *.bundle
 models/
+.gradle/
+build/
+local.properties
+*.xcodeproj/
+android/src/main/assets/
+android/src/main/jniLibs/

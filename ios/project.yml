@@ -1,0 +1,26 @@
+name: Disargency
+targets:
+  Disargency:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - App
+      - path: ../models/en-es-it-pt.tzf
+        buildPhase: resources
+      - path: ../models/silero_vad.onnx
+        buildPhase: resources
+      - path: ../models/tinylid.bin
+        buildPhase: resources
+    dependencies:
+      - framework: ../target/aarch64-apple-ios/release/libdisargency.a
+        embed: false
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: org.disargency.field
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_NSMicrophoneUsageDescription: Capture a short voice note for offline transcription.
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      SWIFT_OBJC_BRIDGING_HEADER: App/Bridge.h
+      SWIFT_VERSION: "5.0"
