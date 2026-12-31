@@ -1,0 +1,257 @@
+use anyhow::{Result, anyhow, ensure};
+use chacha20poly1305::{
+    KeyInit, XChaCha20Poly1305 as Cipher,
+    aead::{Aead, AeadCore, OsRng},
+};
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+use std::{fs, path::Path, time::SystemTime};
+
+#[derive(Default, Serialize, Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct Note {
+    pub concern: String,
+    pub location: String,
+    pub action: String,
+    pub turns: String,
+    pub reviewed: bool,
+}
+#[derive(Serialize, Deserialize, Debug)]
+pub struct Entry {
+    pub id: String,
+    pub time: u64,
+    pub note: Note,
+}
+fn key(pass: &str, salt: &[u8]) -> Result<Cipher> {
+    ensure!(pass.chars().count() >= 12, "Use at least 12 characters");
+    let mut k = [0; 32];
+    argon2::Argon2::default()
+        .hash_password_into(pass.as_bytes(), salt, &mut k)
+        .map_err(|_| anyhow!("Key derivation failed"))?;
+    Ok(Cipher::new((&k).into()))
+}
+fn seal(c: &Cipher, data: &[u8]) -> Result<Vec<u8>> {
+    let n = Cipher::generate_nonce(&mut OsRng);
+    Ok([
+        n.to_vec(),
+        c.encrypt(&n, data)
+            .map_err(|_| anyhow!("Encryption failed"))?,
+    ]
+    .concat())
+}
+fn open(c: &Cipher, b: &[u8]) -> Result<Vec<u8>> {
+    ensure!(b.len() >= 40, "Truncated data");
+    c.decrypt(b[..24].into(), &b[24..])
+        .map_err(|_| anyhow!("Wrong passphrase or damaged data"))
+}
+pub struct Vault {
+    db: Connection,
+    c: Cipher,
+}
+impl Vault {
+    pub fn unlock(path: impl AsRef<Path>, pass: &str) -> Result<Self> {
+        let mut db = Connection::open(path)?;
+        let tx = db.transaction()?;
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS header(id INTEGER PRIMARY KEY CHECK(id=1),salt BLOB,checkval BLOB); CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY, body BLOB NOT NULL);")?;
+        let (salt, check) =
+            if tx.query_row("SELECT count(*) FROM header", [], |r| r.get::<_, i64>(0))? == 0 {
+                let salt = Cipher::generate_nonce(&mut OsRng).to_vec();
+                let check = seal(&key(pass, &salt)?, b"DIS1")?;
+                tx.execute("INSERT INTO header VALUES(1,?,?)", [&salt, &check])?;
+                (salt, check)
+            } else {
+                tx.query_row("SELECT salt,checkval FROM header", [], |r| {
+                    Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?))
+                })?
+            };
+        let c = key(pass, &salt)?;
+        ensure!(open(&c, &check)? == b"DIS1", "Invalid vault");
+        tx.commit()?;
+        Ok(Self { db, c })
+    }
+    pub fn save(&mut self, note: Note) -> Result<String> {
+        let id = Cipher::generate_nonce(&mut OsRng)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        let time = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)?
+            .as_secs();
+        self.merge(vec![Entry {
+            id: id.clone(),
+            time,
+            note,
+        }])?;
+        Ok(id)
+    }
+    fn merge(&mut self, entries: Vec<Entry>) -> Result<usize> {
+        let tx = self.db.transaction()?;
+        let mut count = 0;
+        for e in entries {
+            ensure!(
+                e.note.reviewed && !e.note.concern.trim().is_empty(),
+                "Enter a concern and confirm review and consent"
+            );
+            ensure!(
+                e.id.len() == 48 && e.id.bytes().all(|b| b.is_ascii_hexdigit()),
+                "Invalid reference"
+            );
+            let data = serde_json::to_vec(&e)?;
+            let added = tx.execute(
+                "INSERT OR IGNORE INTO notes VALUES(?,?)",
+                rusqlite::params![e.id, seal(&self.c, &data)?],
+            )?;
+            if added == 0 {
+                let old: Vec<u8> =
+                    tx.query_row("SELECT body FROM notes WHERE id=?", [e.id], |r| r.get(0))?;
+                ensure!(open(&self.c, &old)? == data, "Conflicting record");
+            }
+            count += added;
+        }
+        tx.commit()?;
+        Ok(count)
+    }
+    pub fn list(&self) -> Result<Vec<Entry>> {
+        let mut q = self
+            .db
+            .prepare("SELECT id,body FROM notes ORDER BY rowid DESC")?;
+        let mut rows = q.query([])?;
+        let mut entries = vec![];
+        while let Some(r) = rows.next()? {
+            let e: Entry = serde_json::from_slice(&open(&self.c, &r.get::<_, Vec<u8>>(1)?)?)?;
+            ensure!(e.id == r.get::<_, String>(0)?, "Record mismatch");
+            entries.push(e)
+        }
+        Ok(entries)
+    }
+    pub fn export(&self, path: &Path, secret: &str) -> Result<()> {
+        use std::io::Write;
+        let salt = Cipher::generate_nonce(&mut OsRng);
+        let body = seal(&key(secret, &salt)?, &serde_json::to_vec(&self.list()?)?)?;
+        let mut file = fs::File::create_new(path)?;
+        file.write_all(&salt)?;
+        file.write_all(&body)?;
+        file.sync_all()?;
+        Ok(())
+    }
+    pub fn import(&mut self, path: &Path, secret: &str) -> Result<usize> {
+        let b = fs::read(path)?;
+        ensure!(b.len() >= 64, "Incomplete bundle");
+        self.merge(serde_json::from_slice(&open(
+            &key(secret, &b[..24])?,
+            &b[24..],
+        )?)?)
+    }
+}
+pub fn transcribe(root: &Path, pcm: &[f32], language: &str) -> Result<String> {
+    use tinyasr::{Models, Transcription, lid::Model};
+    ensure!(
+        !pcm.is_empty() && pcm.len() <= 16000 * 120,
+        "Use up to two minutes of 16 kHz audio"
+    );
+    let vad = root.join("silero_vad.onnx");
+    let mut lid = Model::from_file(root.join("tinylid.bin")).map_err(anyhow::Error::msg)?;
+    lid.set_vad(&fs::read(&vad)?).map_err(anyhow::Error::msg)?;
+    let ranges = lid.speech_ranges(pcm).unwrap_or_default();
+    ensure!(!ranges.is_empty(), "No speech detected");
+    let (lang, label) = if language.trim().is_empty() {
+        let (l, p) = lid.detect(pcm, &[]).ok_or(anyhow!("Language unknown"))?;
+        (l, format!("estimate {:.0}%", 100. * p))
+    } else {
+        (language.trim().to_owned(), "manual".to_string())
+    };
+    ensure!(
+        lang.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
+        "Invalid language"
+    );
+    let model = Models::load_file(root.join(format!("{lang}.tzf")), vad)
+        .map_err(|e| anyhow!("{lang} ({label}) • install or check model: {e}"))?;
+    let mut out = String::new();
+    for (start, end) in ranges {
+        let mut tx = Transcription::new(&model, &lang, 4).map_err(anyhow::Error::msg)?;
+        tx.push(&pcm[start.saturating_sub(3200)..(end + 3200).min(pcm.len())]);
+        tx.finish();
+        let mut line = String::new();
+        for w in tx.flatten() {
+            if !w.join && !line.is_empty() {
+                line.push(' ')
+            }
+            line.push_str(&w.text)
+        }
+        if !line.is_empty() {
+            out += &format!("[{:.1}s • {lang} {label}] {line}\n", start as f32 / 16000.);
+        }
+    }
+    ensure!(!out.is_empty(), "Could not transcribe speech");
+    Ok(out)
+}
+
+#[cfg(feature = "desktop")]
+pub fn wav(path: &str, lang: &str) -> Result<String> {
+    let mut r = hound::WavReader::open(path)?;
+    let s = r.spec();
+    ensure!(
+        s.channels == 1
+            && s.sample_rate == 16000
+            && s.bits_per_sample == 16
+            && r.duration() <= 1920000,
+        "Use mono 16 kHz PCM16 WAV up to 120 seconds"
+    );
+    let pcm = r
+        .samples::<i16>()
+        .map(|v| v.map(|x| x as f32 / 32768.))
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    transcribe(Path::new("models"), &pcm, lang)
+}
+
+use serde_json::{Value, json};
+use std::ffi::{CStr, CString, c_char};
+fn dispatch(raw: &str) -> Result<Value> {
+    let req: Value = serde_json::from_str(raw)?;
+    let field = |k: &str| req[k].as_str().unwrap_or_default();
+    let root = Path::new(field("root"));
+    if field("op") == "speech" {
+        let data = fs::read(root.join("capture.pcm"))?;
+        let samples = data
+            .chunks_exact(2)
+            .map(|s| i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.)
+            .collect::<Vec<_>>();
+        return Ok(json!(transcribe(root, &samples, field("language"))?));
+    }
+    let mut v = Vault::unlock(root.join("field.sqlite"), field("pass"))?;
+    let path = root.join("handoff.bundle");
+    Ok(match field("op") {
+        "list" => json!(v.list()?),
+        "save" => json!(v.save(serde_json::from_value(req["note"].clone())?)?),
+        "export" => {
+            v.export(&path, field("secret"))?;
+            json!("Exported")
+        }
+        "import" => json!(v.import(&path, field("secret"))?),
+        _ => anyhow::bail!("Unknown operation"),
+    })
+}
+/// # Safety
+/// Input must be a readable NUL-terminated UTF-8 string for this call.
+/// Release the returned allocation once with field_free.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn field_call(input: *const c_char) -> *mut c_char {
+    let reply = std::panic::catch_unwind(|| -> Result<Value> {
+        ensure!(!input.is_null(), "Missing request");
+        dispatch(unsafe { CStr::from_ptr(input) }.to_str()?)
+    })
+    .unwrap_or_else(|_| Err(anyhow!("Engine failure")));
+    let value = match reply {
+        Ok(v) => json!({"data":v}),
+        Err(e) => json!({"error":e.to_string()}),
+    };
+    CString::new(value.to_string()).unwrap().into_raw()
+}
+/// # Safety
+/// Pass a live pointer returned by field_call exactly once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn field_free(ptr: *mut c_char) {
+    if !ptr.is_null() {
+        drop(unsafe { CString::from_raw(ptr) })
+    }
+}
