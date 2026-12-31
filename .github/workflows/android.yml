@@ -1,0 +1,53 @@
+name: Android emulator
+on:
+  workflow_dispatch:
+  push:
+    branches: [android-validation]
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build the native engine and test APK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          rustup target add x86_64-linux-android
+          export PATH="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          export CC_x86_64_linux_android=x86_64-linux-android26-clang
+          export AR_x86_64_linux_android=llvm-ar
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER=x86_64-linux-android26-clang
+          cargo build --locked --release --lib --target x86_64-linux-android
+          bash scripts/models.sh
+          mkdir -p android/src/main/{jniLibs/x86_64,assets}
+          cp target/x86_64-linux-android/release/libdisargency.so android/src/main/jniLibs/x86_64/
+          cp assets/{field.png,phrases.tsv} models/{en-es-it-pt.tzf,hi-mr-ur.tzf,ar.tzf,fr-de.tzf,silero_vad.onnx,tinylid.bin} android/src/main/assets/
+          mkdir -p /tmp/wrapper; touch /tmp/wrapper/settings.gradle
+          gradle -p /tmp/wrapper wrapper --gradle-version 8.9
+          /tmp/wrapper/gradlew -p android assembleDebug
+      - name: Launch Android 15 and use the notebook
+        run: |
+          sudo chown "$USER" /dev/kvm
+          sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
+          echo no | avdmanager create avd --force -n field -k 'system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -avd field -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell wm size 1200x2800
+          adb shell wm density 220
+          adb install android/build/outputs/apk/debug/*.apk
+          python3 tests/android_ui.py
+      - name: Diagnostic output
+        if: failure()
+        run: |
+          tail -30 /tmp/emulator.log || true
+          timeout 10 adb logcat -d -s AndroidRuntime:E libc:F || true
