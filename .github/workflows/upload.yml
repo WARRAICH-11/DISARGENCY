@@ -1,0 +1,25 @@
+name: Verify and publish full offline installers
+on:
+  push:
+    branches: [release-files-0.3.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Assemble and check the signed APK and desktop installers
+        run: |
+          set -euo pipefail
+          for name in DISARGENCY-Android-arm64.apk DISARGENCY-Windows-x64-Setup.exe DISARGENCY-Linux-x86_64.tar.gz; do
+            cat "$name".part-?? > "$name"
+          done
+          sha256sum -c SHA256SUMS
+      - name: Attach verified files to the existing 0.3.0 prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload v0.3.0 DISARGENCY-Android-arm64.apk DISARGENCY-Windows-x64-Setup.exe DISARGENCY-Linux-x86_64.tar.gz SHA256SUMS
