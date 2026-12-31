@@ -1,3 +1,7 @@
+pub mod packs;
+mod sync;
+pub mod translate;
+mod voices;
 use anyhow::{Result, anyhow, ensure};
 use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305 as Cipher,
@@ -49,6 +53,14 @@ pub struct Vault {
     c: Cipher,
 }
 impl Vault {
+    #[cfg(feature = "desktop")]
+    pub fn fork(&self) -> Result<Self> {
+        let p = self.db.path().ok_or(anyhow!("No notebook path"))?;
+        Ok(Self {
+            db: Connection::open_with_flags(p, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?,
+            c: self.c.clone(),
+        })
+    }
     pub fn unlock(path: impl AsRef<Path>, pass: &str) -> Result<Self> {
         let mut db = Connection::open(path)?;
         let tx = db.transaction()?;
@@ -124,18 +136,27 @@ impl Vault {
         }
         Ok(entries)
     }
-    pub fn export(&self, path: &Path, secret: &str) -> Result<()> {
-        use std::io::Write;
+    fn bundle(&self, secret: &str) -> Result<Vec<u8>> {
         let salt = Cipher::generate_nonce(&mut OsRng);
         let body = seal(&key(secret, &salt)?, &serde_json::to_vec(&self.list()?)?)?;
+        Ok([salt.to_vec(), body].concat())
+    }
+    pub fn export(&self, path: &Path, secret: &str) -> Result<()> {
+        use std::io::Write;
+        let body = self.bundle(secret)?;
         let mut file = fs::File::create_new(path)?;
-        file.write_all(&salt)?;
         file.write_all(&body)?;
         file.sync_all()?;
         Ok(())
     }
     pub fn import(&mut self, path: &Path, secret: &str) -> Result<usize> {
-        let b = fs::read(path)?;
+        ensure!(
+            fs::metadata(path)?.len() <= 16 * 1024 * 1024,
+            "Bundle exceeds 16 MiB"
+        );
+        self.import_bytes(&fs::read(path)?, secret)
+    }
+    fn import_bytes(&mut self, b: &[u8], secret: &str) -> Result<usize> {
         ensure!(b.len() >= 64, "Incomplete bundle");
         self.merge(serde_json::from_slice(&open(
             &key(secret, &b[..24])?,
@@ -144,6 +165,9 @@ impl Vault {
     }
 }
 pub fn transcribe(root: &Path, pcm: &[f32], language: &str) -> Result<String> {
+    transcribe_clip(root, pcm, language, false)
+}
+pub fn transcribe_clip(root: &Path, pcm: &[f32], language: &str, group: bool) -> Result<String> {
     use tinyasr::{Models, Transcription, lid::Model};
     ensure!(
         !pcm.is_empty() && pcm.len() <= 16000 * 120,
@@ -154,8 +178,17 @@ pub fn transcribe(root: &Path, pcm: &[f32], language: &str) -> Result<String> {
     lid.set_vad(&fs::read(&vad)?).map_err(anyhow::Error::msg)?;
     let ranges = lid.speech_ranges(pcm).unwrap_or_default();
     ensure!(!ranges.is_empty(), "No speech detected");
-    let (lang, label) = if language.trim().is_empty() {
-        let (l, p) = lid.detect(pcm, &[]).ok_or(anyhow!("Language unknown"))?;
+    let (lang, label) = if language.trim().is_empty() || language == "ur-en" {
+        let (l, p) = lid
+            .detect(
+                pcm,
+                if language == "ur-en" {
+                    &["ur", "en"]
+                } else {
+                    &[]
+                },
+            )
+            .ok_or(anyhow!("Language unknown"))?;
         (l, format!("estimate {:.0}%", 100. * p))
     } else {
         (language.trim().to_owned(), "manual".to_string())
@@ -168,11 +201,19 @@ pub fn transcribe(root: &Path, pcm: &[f32], language: &str) -> Result<String> {
     if !pack.exists() && ["en", "es", "it", "pt"].contains(&lang.as_str()) {
         pack = root.join("en-es-it-pt.tzf");
     }
+    if lang == "ur" || lang == "hi" || lang == "mr" {
+        pack = root.join("hi-mr-ur.tzf");
+    }
     if !pack.exists() && ["fr", "de"].contains(&lang.as_str()) {
         pack = root.join("fr-de.tzf");
     }
+    ensure!(
+        pack.is_file(),
+        "{lang}: missing pack. Use the language pack controls or choose another language."
+    );
     let model = Models::load_file(pack, vad)
         .map_err(|e| anyhow!("{lang} ({label}) • install or check model: {e}"))?;
+    let mut groups = voices::Groups::default();
     let mut out = String::new();
     for (start, end) in ranges {
         let mut tx = Transcription::new(&model, &lang, 4).map_err(anyhow::Error::msg)?;
@@ -186,7 +227,15 @@ pub fn transcribe(root: &Path, pcm: &[f32], language: &str) -> Result<String> {
             line.push_str(&w.text)
         }
         if !line.is_empty() {
-            out += &format!("[{:.1}s • {lang} {label}] {line}\n", start as f32 / 16000.);
+            let speaker = if group {
+                format!(" • {}", groups.label(&pcm[start..end]))
+            } else {
+                String::new()
+            };
+            out += &format!(
+                "[{:.1}s • {lang} {label}{speaker}] {line}\n",
+                start as f32 / 16000.
+            );
         }
     }
     ensure!(!out.is_empty(), "Could not transcribe speech");
@@ -194,9 +243,9 @@ pub fn transcribe(root: &Path, pcm: &[f32], language: &str) -> Result<String> {
 }
 
 pub fn wav(path: &str, lang: &str) -> Result<String> {
-    wav_at(Path::new("models"), Path::new(path), lang)
+    wav_at(Path::new("models"), Path::new(path), lang, false)
 }
-fn wav_at(root: &Path, path: &Path, lang: &str) -> Result<String> {
+pub fn wav_at(root: &Path, path: &Path, lang: &str, group: bool) -> Result<String> {
     let mut r = hound::WavReader::open(path)?;
     let s = r.spec();
     ensure!(
@@ -210,7 +259,7 @@ fn wav_at(root: &Path, path: &Path, lang: &str) -> Result<String> {
         .samples::<i16>()
         .map(|v| v.map(|x| x as f32 / 32768.))
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    transcribe(root, &pcm, lang)
+    transcribe_clip(root, &pcm, lang, group)
 }
 
 use serde_json::{Value, json};
@@ -219,11 +268,39 @@ fn dispatch(raw: &str) -> Result<Value> {
     let req: Value = serde_json::from_str(raw)?;
     let field = |k: &str| req[k].as_str().unwrap_or_default();
     let root = Path::new(field("root"));
+    let group = req["group"].as_bool().unwrap_or(false);
+    match field("op") {
+        "pack" => {
+            let path = root.join("language.tmp");
+            let source = if req["download"] == true {
+                None
+            } else {
+                Some(path.as_path())
+            };
+            return Ok(json!(packs::install(root, source, field("language"))?));
+        }
+        "install" => {
+            translate::install(root)?;
+            return Ok(json!("English to Spanish pack ready"));
+        }
+        "translate" => {
+            return Ok(json!(translate::translate(
+                &root.join("en_es.argosmodel"),
+                field("text")
+            )?));
+        }
+        _ => {}
+    }
     if field("op") == "wav" {
         return Ok(json!(wav_at(
-            Path::new(field("models")),
+            if field("models").is_empty() {
+                root
+            } else {
+                Path::new(field("models"))
+            },
             &root.join("capture.wav"),
-            field("language")
+            field("language"),
+            group
         )?));
     }
     if field("op") == "speech" {
@@ -232,11 +309,20 @@ fn dispatch(raw: &str) -> Result<Value> {
             .chunks_exact(2)
             .map(|s| i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.)
             .collect::<Vec<_>>();
-        return Ok(json!(transcribe(root, &samples, field("language"))?));
+        return Ok(json!(transcribe_clip(
+            root,
+            &samples,
+            field("language"),
+            group
+        )?));
     }
     let mut v = Vault::unlock(root.join("field.sqlite"), field("pass"))?;
     let path = root.join("handoff.bundle");
     Ok(match field("op") {
+        "sync" => {
+            ensure!(req["confirmed"] == true, "Confirm sharing all notes");
+            json!(v.sync(field("url"), field("token"), field("secret"))?)
+        }
         "list" => json!(v.list()?),
         "save" => json!(v.save(serde_json::from_value(req["note"].clone())?)?),
         "export" => {

@@ -6,6 +6,14 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - App
+      - path: ../models/hi-mr-ur.tzf
+        buildPhase: resources
+      - path: ../models/ar.tzf
+        buildPhase: resources
+      - path: ../assets/phrases.tsv
+        buildPhase: resources
+      - path: ../assets/field.png
+        buildPhase: resources
       - path: ../models/fr-de.tzf
         buildPhase: resources
       - path: ../models/en-es-it-pt.tzf
@@ -21,6 +29,9 @@ targets:
       - sdk: SystemConfiguration.framework
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: org.disargency.field
+      MARKETING_VERSION: 0.3.0
+      CURRENT_PROJECT_VERSION: 3
+      INFOPLIST_KEY_CFBundleDisplayName: DISARGENCY
       GENERATE_INFOPLIST_FILE: YES
       INFOPLIST_KEY_NSMicrophoneUsageDescription: Capture a short voice note for offline transcription.
       INFOPLIST_KEY_UILaunchScreen_Generation: YES

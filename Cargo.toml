@@ -2,16 +2,23 @@
 name="disargency"
 edition="2024"
 license="Apache-2.0"
-version="0.2.0"
+version="0.3.0"
 [lib]
 crate-type=["rlib","cdylib","staticlib"]
 [features]
-desktop=["dep:eframe","dep:image","dep:chrono"]
+desktop=["dep:eframe","dep:image","dep:chrono","dep:cosmic-text"]
 [[bin]]
 name="field"
 path="src/main.rs"
 required-features=["desktop"]
 [dependencies]
+cosmic-text={version="0.14.2",default-features=false,features=["std","swash"],optional=true}
+sentencepiece-rs="0.2.2"
+sha2="0.10"
+zip={version="2.4",default-features=false,features=["deflate"]}
+flate2="1"
+ureq={version="3.2",default-features=false,features=["rustls-no-provider","rustls-webpki-roots"]}
+rustls={version="0.23",default-features=false,features=["ring","std","tls12"]}
 chrono={version="0.4",default-features=false,features=["std"],optional=true}
 image={version="0.25",default-features=false,features=["png"],optional=true}
 eframe={version="0.31",default-features=false,features=["glow","x11","default_fonts"],optional=true}
@@ -25,3 +32,6 @@ rusqlite={version="0.33",features=["bundled"]}
 tinyasr={path="vendor/tinyasr",features=["c-api"]}
 [profile.dev.package.tinyasr]
 opt-level=3
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Media_Audio","Win32_Media_Multimedia","Win32_Foundation"] }
