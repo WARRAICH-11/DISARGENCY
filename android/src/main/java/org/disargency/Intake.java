@@ -256,11 +256,21 @@ public class Intake extends Activity {
         }
     }
     protected void onPause(){recording=false;super.onPause();}
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){
+        super.onRequestPermissionsResult(code,permissions,grants);
+        if(code==1){
+            message(grants.length>0 && grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED
+                ? "Microphone ready. Tap Record to begin."
+                : "Microphone access denied. Type or import a recording.");
+        }
+    }
     void capture(File file) throws Exception {
         int n=Math.max(8192,AudioRecord.getMinBufferSize(16000,16,2));
         AudioRecord audio=new AudioRecord(MediaRecorder.AudioSource.MIC,16000,16,2,n);
         try(FileOutputStream out=new FileOutputStream(file)){
+            if(audio.getState()!=AudioRecord.STATE_INITIALIZED)throw new IOException("16 kHz microphone input unavailable");
             audio.startRecording();
+            if(audio.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException("Recording could not start");
             byte[] buf=new byte[2048];
             for(int total=0;recording && total<960000;){
                 int read=audio.read(buf,0,buf.length);
@@ -353,7 +363,11 @@ public class Intake extends Activity {
                     groups.setChecked(false);
                     consent.setChecked(false);
                 });
-            }catch(Exception e){runOnUiThread(()->{status.setText(e.getMessage());Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();});}
+            }catch(Exception e){runOnUiThread(()->{
+                if(isDestroyed()||isFinishing())return;
+                consent.setChecked(false);
+                message(e.getMessage()==null?"Operation unavailable":e.getMessage());
+            });}
             finally{recording=false;pack.delete();file.delete();bundle.delete();runOnUiThread(()->busy(false));}
         }).start();
     }
