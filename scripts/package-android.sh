@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 : "${ANDROID_JAR:?}" "${BUILD_TOOLS:?}" "${JNA:?}" "${KEYSTORE:?}" "${PASSWORD_FILE:?}"
 export PATH="$BUILD_TOOLS:$PATH"
 work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work"/{classes,lib/arm64-v8a,assets}
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -bootclasspath "$ANDROID_JAR:$BUILD_TOOLS/core-lambda-stubs.jar" -cp "$JNA/classes.jar" -d "$work/classes" android/src/main/java/org/disargency/Intake.java
 d8 --release --min-api 26 --lib "$ANDROID_JAR" --output "$work" "$JNA/classes.jar" "$work"/classes/org/disargency/*.class
@@ -18,6 +19,11 @@ cp "$JNA/jni/arm64-v8a/libjnidispatch.so" target/aarch64-linux-android/release/l
 zipalign -P 16 -f 4 "$work/app.apk" "$work/aligned.apk"
 apk=${1:-"$PWD/target/disargency-arm64.apk"}
 apksigner sign --ks "$KEYSTORE" --ks-pass "file:$PASSWORD_FILE" --out "$apk" "$work/aligned.apk"
-apksigner verify --verbose --print-certs "$apk"
+verification=$(apksigner verify --verbose --print-certs "$apk")
+printf '%s\n' "$verification"
+if [[ -n "${EXPECTED_SIGNER:-}" ]]; then
+  signer=$(awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' <<<"$verification")
+  [[ "$signer" == "$EXPECTED_SIGNER" ]] || { echo "Unexpected APK signing certificate" >&2; exit 1; }
+fi
 zipalign -c -P 16 4 "$apk"
 aapt dump badging "$apk" | head -n 18 || test $? -eq 141
