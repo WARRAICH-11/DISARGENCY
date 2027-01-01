@@ -22,4 +22,4 @@ jobs:
       - name: Attach verified files to the existing 0.3.0 prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload v0.3.0 DISARGENCY-Android-arm64.apk DISARGENCY-Windows-x64-Setup.exe DISARGENCY-Linux-x86_64.tar.gz SHA256SUMS
+        run: gh release upload v0.3.0 --clobber DISARGENCY-Windows-x64-Setup.exe DISARGENCY-Linux-x86_64.tar.gz SHA256SUMS
