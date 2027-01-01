@@ -55,10 +55,10 @@ struct Intake: View {
     @State private var endpoint = ""
     @State private var token = ""
     @State private var status = ""
-    @State private var history = ""
+    @State private var history: [String] = []
     @State private var search = ""
     private var filtered: [String] {
-        history.components(separatedBy: "\n\n").filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }
+        history.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }
     }
     @State private var language = ""
     @State private var reviewed = false
@@ -129,7 +129,7 @@ struct Intake: View {
                         .padding().frame(maxWidth: .infinity).background(.regularMaterial)
                 }
             }
-            .onChange(of: pass) { _ in history = ""; search = "" }
+            .onChange(of: pass) { _ in history = []; search = "" }
             .onChange(of: [turns, concern, location, action]) { _ in reviewed = false }
             .onAppear {
                 do {
@@ -202,7 +202,7 @@ struct Intake: View {
                 if recorder == nil { record() } else { stop() }
             }.disabled(!consent)
             Button("Import 16 kHz mono WAV") { pick("wav") }.disabled(!consent || recorder != nil)
-            }
+        }
         Section("Review the transcript and label speakers") {
             TextEditor(text: $turns).frame(minHeight: 110)
                 .accessibilityLabel("Editable transcript").privacySensitive()
@@ -229,10 +229,11 @@ struct Intake: View {
     }
     func lock() {
         generation = UUID()
+        picking = false; sharing = false; saving = false; operation = ""
         recorder?.stop(); recorder = nil
         try? AVAudioSession.sharedInstance().setActive(false)
         if !busy { discardFiles() }
-        pass = ""; secret = ""; token = ""; history = ""; search = ""; endpoint = ""; document = nil
+        pass = ""; secret = ""; token = ""; history = []; search = ""; endpoint = ""; document = nil
         status = ""; clear()
     }
     private func discardFiles() {
@@ -289,7 +290,7 @@ struct Intake: View {
             request["language"] = language; request["group"] = group
         }
         guard let bytes = try? JSONSerialization.data(withJSONObject: request) else { return }
-        busy = true; history = ""; status = op == "sync" ? "Exchanging encrypted notes…" : "Working locally…"
+        busy = true; history = []; status = op == "sync" ? "Exchanging encrypted notes…" : "Working locally…"
         let snapshot = generation, folder = root
         DispatchQueue.global(qos: .userInitiated).async {
             let handoff = folder.appendingPathComponent("handoff.bundle")
@@ -312,7 +313,7 @@ struct Intake: View {
                 let exported = op == "export" && reply["error"] == nil ? try Data(contentsOf: handoff) : nil
                 DispatchQueue.main.async {
                     busy = false
-                    guard generation == snapshot else { return }
+                    guard generation == snapshot, phase != .background else { return }
                     if let error = reply["error"] as? String { status = error; return }
                     if let bytes = exported { document = EncryptedDocument(bytes); saving = true; status = "Choose a destination" }
                     if ["export","import","sync"].contains(op) { secret = ""; token = "" }
@@ -332,7 +333,7 @@ struct Intake: View {
                             guard let n = row["note"] as? [String: Any] else { return nil }
                             let ref = String((row["id"] as? String ?? "").prefix(10))
                             return ref + "\n" + ["concern","location","action","turns"].compactMap { n[$0] as? String }.joined(separator: "\n")
-                        }.joined(separator: "\n\n")
+                        }
                     }
                 }
             } catch {
