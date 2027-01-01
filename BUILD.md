@@ -1,6 +1,6 @@
 # Build and test
 
-Use stable Rust 1.101, a C toolchain and Git. Download the eight-language pack with `bash scripts/models.sh` while online. The script checks the upstream archives against pinned SHA-256 digests. No weights, credentials or signing keys are tracked on main.
+Use stable Rust 1.101, a C toolchain and Git. See [Signing](SIGNING.md) for Android upgrade keys, the Windows publisher workflow and the Apple distribution profile. Download the eight-language pack with `bash scripts/models.sh` while online. The script checks the upstream archives against pinned SHA-256 digests. No weights, credentials or signing keys are tracked on main.
 
 ## Windows x64 installer
 
@@ -56,7 +56,7 @@ bash scripts/package-android.sh
 
 ## iOS source
 
-Use macOS, Xcode, XcodeGen and a physical ARM64 test device. Configure a signing team and a unique bundle identifier in Xcode. The iOS workflow also provides an unsigned build and simulator launch check.
+Use macOS, Xcode, XcodeGen and a physical ARM64 test device. Configure a signing team and a unique bundle identifier in Xcode. The iOS workflow also provides an unsigned device build, a simulator launch check and a Swift test that calls Rust with the packaged models. It verifies synthetic WAV transcription and a multilingual encrypted round-trip.
 
 ```sh
 rustup target add aarch64-apple-ios
@@ -66,14 +66,16 @@ cargo build --release --locked --lib --target aarch64-apple-ios
 
 ## Verification
 
-Run from the repository root after fetching models. Speech tests need FFmpeg with flite. HTTPS tests use a temporary self-signed certificate and a loopback server. The optional voice test requires the extra models.
+Run from the repository root after fetching models. The speech smoke test uses the bundled synthetic fixture. Regenerating optional voice examples needs FFmpeg with flite. HTTPS tests use a temporary self-signed certificate and a loopback server. The optional voice test requires the extra models.
 
 ```sh
+python3 tests/version.py
+python3 tests/score.py
 cargo fmt --check
 cargo test --locked --features desktop -- --include-ignored
 cargo build --locked --features desktop
 cargo build --locked --release --features desktop
-python3 scripts/smoke.py
+python3 scripts/smoke.py --release
 python3 tests/sync_test.py
 python3 tests/https_test.py
 bash scripts/install-extras.sh
@@ -94,5 +96,7 @@ To reproduce the [release checks](VERIFICATION.md), put the three downloads and 
 ```sh
 python3 tests/release.py /path/to/downloads /path/to/installed/DISARGENCY
 ```
+
+See [Speech accuracy](ACCURACY.md#reproduction) for the 120-recording comparison. For the GitHub Actions definitions run `actionlint`. Use `bash -n scripts/sign-ios.sh` for a shell syntax check. These checks cannot establish that a signing identity is valid.
 
 Before a field pilot, test permissions, lifecycle interruptions, accessibility, local dialects, low storage and power loss on physical devices. Obtain independent clinical, safeguarding and security review. No real records in test reports or issues.
