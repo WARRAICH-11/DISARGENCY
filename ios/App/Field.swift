@@ -108,6 +108,19 @@ struct Intake: View {
                 do {
                     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
                         attributes: [.protectionKey: FileProtectionType.complete])
+                    var storage = root
+                    var attributes = URLResourceValues()
+                    attributes.isExcludedFromBackup = true
+                    try storage.setResourceValues(attributes)
+                    try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete],
+                                                          ofItemAtPath: root.path)
+                    for name in ["field.sqlite", "field.sqlite-wal", "field.sqlite-shm"] {
+                        let path = root.appendingPathComponent(name).path
+                        if FileManager.default.fileExists(atPath: path) {
+                            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete],
+                                                                  ofItemAtPath: path)
+                        }
+                    }
                     if !busy && recorder == nil { discardFiles() }
                 } catch { status = error.localizedDescription }
             }
