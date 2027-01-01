@@ -1,5 +1,6 @@
 """Fresh Android emulator only. Enter and reopen fictional data via the UI."""
 import re
+import sys
 import subprocess
 import time
 from xml.etree import ElementTree
@@ -47,6 +48,12 @@ def launch():
 
 
 launch()
+if "--check-upgrade" in sys.argv:
+    tap("Open notebook")
+    time.sleep(4)
+    tap("SyntheticWater")
+    print("Android 1.0 read a notebook saved by the 0.3 APK.")
+    sys.exit(0)
 for current, choice in [("Auto-detect language", "Urdu"), ("Urdu", "Arabic"), ("Arabic", "English")]:
     tap(current)
     tap(choice)

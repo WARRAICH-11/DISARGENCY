@@ -49,14 +49,21 @@ jobs:
       - name: Check the published ARM64 app
         run: |
           set -euo pipefail
-          base=https://raw.githubusercontent.com/WARRAICH-11/DISARGENCY/0c390ea0dc5f5643fadbea4c1b01fed6a4ebc95c
+          base=https://raw.githubusercontent.com/WARRAICH-11/DISARGENCY/7de810d32795ed1910cd2441aac481f99c0c02b8
           for part in aa ab; do
             curl -fsSL --retry 3 "$base/DISARGENCY-Android-arm64.apk.part-$part" -o "$part"
           done
           cat aa ab > DISARGENCY-Android-arm64.apk
           grep 'Android-arm64.apk' SHA256SUMS | sha256sum -c -
           adb shell getprop ro.product.cpu.abilist
-          adb install DISARGENCY-Android-arm64.apk
+          curl -fsSL --retry 3 https://github.com/WARRAICH-11/DISARGENCY/releases/download/v0.3.0/DISARGENCY-Android-arm64.apk -o prior.apk
+          echo "459ba824630c6658c27a245cdeb4099a68c95803707251ecc141b114def9f0dd  prior.apk" | sha256sum -c -
+          adb install prior.apk
+          python3 tests/android_ui.py
+          adb install -r DISARGENCY-Android-arm64.apk
+          adb shell dumpsys package org.disargency | grep 'versionName=1.0.0'
+          python3 tests/android_ui.py --check-upgrade
+          adb shell pm clear org.disargency
           python3 tests/android_ui.py
       - name: Diagnostic output
         if: failure()
