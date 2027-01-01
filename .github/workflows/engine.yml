@@ -1,0 +1,32 @@
+name: Offline engine checks
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main, engine-validation]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check cross-platform release metadata
+        run: |
+          python3 tests/version.py
+          python3 tests/score.py
+          cargo fmt --check
+          for script in scripts/*.sh; do bash -n "$script"; done
+      - name: Fetch checksum-pinned speech models
+        run: bash scripts/models.sh
+      - name: Test Rust, offline storage and TLS handoff
+        run: |
+          cargo test --locked --release --tests -- --include-ignored
+          cargo build --locked --release --lib
+          python3 tests/https_test.py
+          python3 tests/sync_test.py
+      - name: Transcribe a local synthetic WAV and raw PCM
+        run: python3 scripts/smoke.py --release

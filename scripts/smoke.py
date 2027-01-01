@@ -2,11 +2,13 @@
 import ctypes
 import json
 from pathlib import Path
-import subprocess
+import shutil
+import sys
 import tempfile
 import wave
 
-lib = ctypes.CDLL("target/debug/libdisargency.so")
+profile = "release" if "--release" in sys.argv else "debug"
+lib = ctypes.CDLL(f"target/{profile}/libdisargency.so")
 lib.field_call.argtypes = [ctypes.c_char_p]
 lib.field_call.restype = ctypes.c_void_p
 lib.field_free.argtypes = [ctypes.c_void_p]
@@ -27,9 +29,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in ["en-es-it-pt.tzf", "silero_vad.onnx", "tinylid.bin"]:
         (root/name).symlink_to(Path("models",name).resolve())
     audio = root/"capture.wav"
-    subprocess.run(["ffmpeg","-loglevel","error","-f","lavfi","-i",
-        "flite=text='I need clean drinking water and a safe place to sleep tonight. Please meet me near the old school.':voice=slt",
-        "-ar","16000",str(audio)],check=True)
+    shutil.copyfile("tests/fixtures/clean-water.wav", audio)
     with wave.open(str(audio)) as stream:
         (root/"capture.pcm").write_bytes(stream.readframes(stream.getnframes()))
     for op in ("speech","wav"):
