@@ -1,6 +1,6 @@
-# DISARGENCY 0.3 · Field notebook guide
+# DISARGENCY 1.0 · Field notebook guide
 
-Use fictional encounters only. This evaluation build has no clinical, security or safeguarding certification. It does not determine urgency, diagnose conditions or contact emergency services.
+DISARGENCY is an offline transcription notebook. Use fictional records until your organisation completes its own security, clinical and safeguarding reviews. It does not determine urgency, diagnose conditions or contact emergency services.
 
 ## Start offline
 
@@ -8,15 +8,15 @@ Use fictional encounters only. This evaluation build has no clinical, security o
 
 **Linux x86-64** · Extract the archive into a private, writable directory. Launch `./Start` on a recent Linux system with X11 or XWayland and OpenGL. Keep the directory together. The launcher opens `field.sqlite` beside the executable. Moving or replacing the directory can make a different notebook appear. FFmpeg with PulseAudio support is needed for live microphone input. WAV import and typed intake work without it.
 
-**Android ARM64** · Verify the APK checksum before installing. Use Android 8 or later on a 64-bit ARM device. Permit microphone access only if recording. After granting permission, tap Record again. Clear and close before handing over the device. Uninstalling can delete the notebook. This evaluation signing key is workspace-local and future signing continuity is not guaranteed.
+**Android ARM64** · Verify the APK checksum before installing. Use Android 8 or later on a 64-bit ARM device. Permit microphone access only if recording. After granting permission, tap Record again. Clear and close before handing over the device. Uninstalling can delete the notebook. The APK retains the original 0.3 signing certificate for upgrade compatibility. Export a backup before updating. Leaving the app clears the view, including unsaved text.
 
-**iPhone and iPad** · Build from source with Xcode and an Apple development team. The repository includes a SwiftUI client. No signed iOS installer is included in this release. Backgrounding clears the draft and view. Save first.
+**iPhone and iPad** · Build from source with Xcode and an Apple development team. The repository includes a SwiftUI client. No signed iOS installer is included. Backgrounding clears the draft and view. The app excludes local notes from device backups. Save and export a separate encrypted handoff before changing devices.
 
 Use a long, unique passphrase. No password recovery is available. The desktop locks after five minutes of inactivity and discards the draft. On shared devices use Lock, Clear or Close before handing over the device. Keep the app open until a transfer finishes.
 
 ## Record Urdu, English or Arabic
 
-The full release files include the models. No sign-in or model download is needed. Choose **Urdu** (اردو), **English** or **Arabic** (العربية) before recording, or let Auto estimate the language of a single clip. Choose Urdu explicitly if automatic detection selects Hindi. Use a new clip when changing languages. Mixed-language speech and regional accents need extra review. The conversation stays in the original language. The optional translation pack only translates English to Spanish.
+The full release files include the models. No sign-in or model download is needed. Choose **Urdu** (اردو), **English** or **Arabic** (العربية) before recording, or let Auto estimate the language of a single clip. Choose Urdu explicitly if automatic detection selects Hindi. Auto compares the eight supported languages. Select a language explicitly when uncertain. Use a new clip when changing languages. Mixed-language speech and regional accents need extra review. The conversation stays in the original language. The optional translation pack only translates English to Spanish.
 
 The other transcription languages in the selector are French, German, Spanish, Italian and Portuguese. The offline phrasebook contains eight fixed questions in all eight languages. The separate compact test builds omit Arabic and French/German weights. In those builds select the language and download its pack or import the matching verified `.tzf.gz` file before going offline.
 
@@ -24,9 +24,9 @@ The other transcription languages in the selector are French, German, Spanish, I
 
 1. Create a notebook. Ask separately for recording, storage and sharing permission. Use fictional details such as “Water refill”, “West gate” and “Meet supply team”.
 2. Speak for up to 30 seconds or type directly. WAV import accepts mono 16 kHz signed PCM16 up to 120 seconds. The source WAV remains on disk. Language detection estimates one language per clip. On desktop use the right-to-left reading view to verify Urdu and Arabic after editing.
-3. Compare the draft against the original. Confirm negations, needs and locations with an interpreter. Time markers follow pauses. A 94% English language estimate still produced a word substitution during testing. Never treat the percentage as transcript accuracy.
+3. Compare the draft against the original. Confirm negations, needs and locations with an interpreter. Time markers follow decoded phrases. If audio is too quiet, move closer and record again. Amplification cannot recover words lost in the original recording. A 94% English language estimate still produced a word substitution during testing. Never treat the percentage as transcript accuracy.
 4. Confirm review and save. Check the notebook. Records are immutable and cannot be retracted from another device.
-5. Handoff exports **all records**, including previous imports. Use a new destination and separate transfer passphrase. Share that passphrase through a different trusted channel. Import on the receiving device. Repeating the import should add zero records. Keep transfers under 16 MiB. Verify receipt with the other person before removing any copy.
+5. Handoff exports **all records**, including previous imports. Use a new destination and separate transfer passphrase. Export and sync reject the notebook password as a transfer password. Share that passphrase through a different trusted channel. Import on the receiving device. Repeating the import should add zero records. Keep transfers under 16 MiB. Verify receipt with the other person before removing any copy.
 
 ## Optional language tools
 
