@@ -138,6 +138,16 @@ struct Intake: View {
                     if !busy && recorder == nil { discardFiles() }
                 } catch { status = error.localizedDescription }
             }
+            .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notice in
+                guard let raw = notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                      raw == AVAudioSession.InterruptionType.began.rawValue, recorder != nil else { return }
+                recorder?.stop()
+                recorder = nil
+                try? FileManager.default.removeItem(at: audio)
+                try? AVAudioSession.sharedInstance().setActive(false)
+                consent = false
+                status = "Recording interrupted and discarded. Ask permission before recording again."
+            }
             .onChange(of: phase) { value in if value == .background { lock() } }
             .overlay { if phase != .active { Color(uiColor: .systemBackground).ignoresSafeArea() } }
             .fileImporter(isPresented: $picking, allowedContentTypes: [.item]) { result in
@@ -231,12 +241,16 @@ struct Intake: View {
                         AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000,
                         AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,
                         AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false])
-                    guard r.record(forDuration: 30) else { status = "Recording unavailable"; return }
+                    guard r.record(forDuration: 30) else { throw CocoaError(.fileWriteUnknown) }
                     recorder = r
                     DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
                         if recorder === r { stop() }
                     }
-                } catch { status = error.localizedDescription }
+                } catch {
+                    try? session.setActive(false)
+                    try? FileManager.default.removeItem(at: audio)
+                    status = "Recording unavailable. Check permission and storage."
+                }
             }
         }
     }
