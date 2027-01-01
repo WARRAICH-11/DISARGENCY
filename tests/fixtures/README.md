@@ -1,0 +1,1 @@
+Synthetic English speech created with FFmpeg flite (slt) for the mobile bridge test. The requested sentence is “I need clean drinking water and a safe place to sleep tonight. Please meet me near the old school.”
