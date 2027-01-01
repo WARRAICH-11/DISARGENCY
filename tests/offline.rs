@@ -60,3 +60,41 @@ fn silence() {
         "No speech detected"
     );
 }
+
+#[test]
+fn reject_invalid_input_before_loading_models() {
+    let absent = Path::new("no-models-here");
+    for audio in [
+        vec![],
+        vec![f32::NAN],
+        vec![f32::INFINITY],
+        vec![0.; 1_920_001],
+    ] {
+        let error = transcribe(absent, &audio, "").unwrap_err().to_string();
+        assert!(
+            error.contains("audio") || error.contains("sample"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn reject_stereo_imports() -> anyhow::Result<()> {
+    let path = std::env::temp_dir().join(format!("stereo-{}.wav", std::process::id()));
+    let mut writer = hound::WavWriter::create(
+        &path,
+        hound::WavSpec {
+            channels: 2,
+            sample_rate: 16_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        },
+    )?;
+    writer.write_sample(1i16)?;
+    writer.write_sample(-1i16)?;
+    writer.finalize()?;
+    let result = wav_at(Path::new("absent"), &path, "ur", false);
+    fs::remove_file(path)?;
+    assert!(result.unwrap_err().to_string().contains("mono"));
+    Ok(())
+}
