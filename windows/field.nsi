@@ -6,10 +6,10 @@ OutFile "${OUT}"
 InstallDir "$LOCALAPPDATA\Programs\DISARGENCY"
 RequestExecutionLevel user
 SetCompressor zlib
-VIProductVersion "0.3.0.0"
+VIProductVersion "1.0.0.0"
 VIAddVersionKey "ProductName" "DISARGENCY"
 VIAddVersionKey "FileDescription" "DISARGENCY field notebook setup"
-VIAddVersionKey "FileVersion" "0.3.0"
+VIAddVersionKey "FileVersion" "1.0.0"
 VIAddVersionKey "LegalCopyright" "DISARGENCY contributors · Apache 2.0"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Install DISARGENCY"
@@ -48,7 +48,7 @@ Section "Application"
   CreateShortcut "$SMPROGRAMS\DISARGENCY.lnk" "$INSTDIR\DISARGENCY.exe"
   CreateShortcut "$DESKTOP\DISARGENCY.lnk" "$INSTDIR\DISARGENCY.exe"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "DISARGENCY"
-  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.3.0"
+  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "1.0.0"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\DISARGENCY.exe"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UNKEY}" "NoModify" 1

@@ -8,7 +8,7 @@ work=$(mktemp -d)
 mkdir -p "$work"/{classes,lib/arm64-v8a,assets}
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -bootclasspath "$ANDROID_JAR:$BUILD_TOOLS/core-lambda-stubs.jar" -cp "$JNA/classes.jar" -d "$work/classes" android/src/main/java/org/disargency/Intake.java
 d8 --release --min-api 26 --lib "$ANDROID_JAR" --output "$work" "$JNA/classes.jar" "$work"/classes/org/disargency/*.class
-sed 's/<manifest /<manifest package="org.disargency" android:versionCode="3" android:versionName="0.3.0" /' android/src/main/AndroidManifest.xml >"$work/AndroidManifest.xml"
+sed 's/<manifest /<manifest package="org.disargency" android:versionCode="4" android:versionName="1.0.0" /' android/src/main/AndroidManifest.xml >"$work/AndroidManifest.xml"
 aapt2 compile --dir android/src/main/res -o "$work/res.zip"
 aapt2 link -I "$ANDROID_JAR" --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 -o "$work/app.apk" "$work/res.zip"
 if [[ ${CORE:-0} != 1 ]]; then cp models/{ar,fr-de}.tzf "$work/assets/"; fi

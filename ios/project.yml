@@ -30,8 +30,8 @@ targets:
       LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../target/aarch64-apple-ios/release"
       OTHER_LDFLAGS: "$(inherited) -ldisargency"
       PRODUCT_BUNDLE_IDENTIFIER: org.disargency.field
-      MARKETING_VERSION: 0.3.0
-      CURRENT_PROJECT_VERSION: 3
+      MARKETING_VERSION: 1.0.0
+      CURRENT_PROJECT_VERSION: 4
       INFOPLIST_KEY_CFBundleDisplayName: DISARGENCY
       GENERATE_INFOPLIST_FILE: YES
       INFOPLIST_KEY_NSMicrophoneUsageDescription: Capture a short voice note for offline transcription.

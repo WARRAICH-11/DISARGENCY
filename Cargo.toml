@@ -2,7 +2,7 @@
 name="disargency"
 edition="2024"
 license="Apache-2.0"
-version="0.3.0"
+version="1.0.0"
 [lib]
 crate-type=["rlib","cdylib","staticlib"]
 [features]
