@@ -339,7 +339,13 @@ fn dispatch(raw: &str) -> Result<Value> {
         )?));
     }
     if field("op") == "speech" {
-        let data = fs::read(root.join("capture.pcm"))?;
+        let path = root.join("capture.pcm");
+        let len = fs::metadata(&path)?.len();
+        ensure!(
+            len > 0 && len <= 3_840_000 && len % 2 == 0,
+            "Invalid PCM16 recording"
+        );
+        let data = fs::read(path)?;
         let samples = data
             .chunks_exact(2)
             .map(|s| i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.)
@@ -350,6 +356,16 @@ fn dispatch(raw: &str) -> Result<Value> {
             field("language"),
             group
         )?));
+    }
+    ensure!(
+        matches!(field("op"), "list" | "save" | "export" | "import" | "sync"),
+        "Unknown operation"
+    );
+    if matches!(field("op"), "export" | "import" | "sync") {
+        ensure!(
+            field("pass") != field("secret"),
+            "Use a separate transfer password"
+        );
     }
     let mut v = Vault::unlock(root.join("field.sqlite"), field("pass"))?;
     let path = root.join("handoff.bundle");
