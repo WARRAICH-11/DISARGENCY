@@ -19,7 +19,15 @@ jobs:
       - run: |
           cd ios
           xcodegen generate
-          xcodebuild -project Disargency.xcodeproj -scheme Disargency -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project Disargency.xcodeproj -scheme Disargency -destination 'generic/platform=iOS' -configuration Release -derivedDataPath /tmp/device CODE_SIGNING_ALLOWED=NO build
+          app=/tmp/device/Build/Products/Release-iphoneos/Disargency.app
+          plutil -lint "$app/PrivacyInfo.xcprivacy"
+          test -s "$app/Assets.car"
+          ditto -c -k --keepParent "$app" /tmp/DISARGENCY-iOS-Unsigned.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned
+          path: /tmp/DISARGENCY-iOS-Unsigned.zip
   simulator:
     runs-on: macos-15
     timeout-minutes: 25
@@ -45,6 +53,17 @@ jobs:
           sleep 8
           kill -0 "$pid"
           xcrun simctl io "$id" screenshot /tmp/iphone.png
+          resources=$(xcrun simctl get_app_container "$id" org.disargency.field app)
+          xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios16.0-simulator \
+            -import-objc-header App/Bridge.h Tests/BridgeCheck.swift \
+            -L ../target/aarch64-apple-ios-sim/release -ldisargency \
+            -framework Security -framework SystemConfiguration -o /tmp/bridge-check
+          xcrun simctl spawn "$id" /tmp/bridge-check "$resources" "$PWD/../tests/fixtures/clean-water.wav"
+          ditto -c -k --keepParent /tmp/build/Build/Products/Debug-iphonesimulator/Disargency.app /tmp/DISARGENCY-iOS-Simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator
+          path: /tmp/DISARGENCY-iOS-Simulator.zip
       - uses: actions/upload-artifact@v4
         with:
           name: iphone-preview
