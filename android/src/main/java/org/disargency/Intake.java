@@ -120,7 +120,7 @@ public class Intake extends Activity {
             return i;
         });
         onUserInteraction();
-        for(String file:new String[]{"capture.pcm","capture.wav","language.tmp"})new File(getFilesDir(),file).delete();
+        for(String file:new String[]{"capture.pcm","capture.wav","language.tmp","handoff.bundle"})new File(getFilesDir(),file).delete();
         try(InputStream in=getAssets().open("field.png")){
             ImageView banner=new ImageView(this);
             banner.setAdjustViewBounds(true);
@@ -130,7 +130,7 @@ public class Intake extends Activity {
         scroll.addView(form);
         setContentView(scroll);
         TextView title = new TextView(this);
-        title.setText("DISARGENCY   /   Field notes\nEvaluation • Synthetic data only");
+        title.setText("DISARGENCY   /   Field notes\nVerify every transcript • No diagnosis or dispatch");
         title.setTextSize(18); title.setPadding(0,dp(12),0,dp(8));
         title.setTextColor(0xff00665e);
         form.addView(title);
@@ -146,7 +146,7 @@ public class Intake extends Activity {
         language.setMinimumHeight(dp(52));
         form.addView(language);
         TextView hint=new TextView(this);
-        hint.setText("Use one language per clip. Choose Urdu for Urdu script. Switch to manual entry if uncertain.");
+        hint.setText("Choose one language per clip. Select Urdu for Urdu script. Check names, numbers and negations with the speaker. Save before leaving the app.");
         form.addView(hint);
         groups=new CheckBox(this);
         groups.setText("Estimate voice groups with permission");
