@@ -1,3 +1,4 @@
+mod audio;
 pub mod packs;
 mod sync;
 pub mod translate;
@@ -173,6 +174,9 @@ pub fn transcribe_clip(root: &Path, pcm: &[f32], language: &str, group: bool) ->
         !pcm.is_empty() && pcm.len() <= 16000 * 120,
         "Use up to two minutes of 16 kHz audio"
     );
+    ensure!(pcm.iter().all(|x| x.is_finite()), "Invalid audio sample");
+    let leveled = audio::level(pcm);
+    let pcm = leveled.as_ref();
     let vad = root.join("silero_vad.onnx");
     let mut lid = Model::from_file(root.join("tinylid.bin")).map_err(anyhow::Error::msg)?;
     lid.set_vad(&fs::read(&vad)?).map_err(anyhow::Error::msg)?;
