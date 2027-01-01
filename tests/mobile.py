@@ -32,6 +32,10 @@ if len(sys.argv)!=6:
     sys.exit("Usage: python tests/mobile.py translate-en_es-1_0.argosmodel ar.tzf.gz UR.wav EN.wav AR.wav")
 with TemporaryDirectory() as workspace:
     root = Path(workspace)
+    invoke("unknown", error=True, **{"pass":"test-only local passphrase"})
+    assert not (root/"field.sqlite").exists()
+    (root/"capture.pcm").write_bytes(b"x")
+    invoke("speech", error=True)
     for pack in ("hi-mr-ur.tzf", "en-es-it-pt.tzf", "silero_vad.onnx", "tinylid.bin"):
         (root/pack).symlink_to(Path("models",pack).resolve())
     lang_file=root/"language.tmp"
@@ -56,6 +60,8 @@ with TemporaryDirectory() as workspace:
     creds={"pass":"synthetic local password","secret":"independent transfer phrase"}
     data={"turns":"مجھے پانی چاہیے۔\nI need water.\nأحتاج إلى الماء.","concern":"Water","reviewed":True}
     invoke("save",note=data,**creds)
+    invoke("export",error=True,**{"pass":creds["pass"],"secret":creds["pass"]})
+    assert not (root/"handoff.bundle").exists()
     invoke("export",**creds)
     assert invoke("import",**creds)==0
     assert invoke("list",**creds)[0]["note"]["turns"]==data["turns"]
