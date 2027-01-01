@@ -98,3 +98,9 @@ fn reject_stereo_imports() -> anyhow::Result<()> {
     assert!(result.unwrap_err().to_string().contains("mono"));
     Ok(())
 }
+
+#[test]
+fn extremely_faint_audio_asks_for_a_new_recording() {
+    let e = transcribe(Path::new("absent"), &[3. / 32768.; 16000], "en").unwrap_err();
+    assert!(e.to_string().contains("too quiet"));
+}

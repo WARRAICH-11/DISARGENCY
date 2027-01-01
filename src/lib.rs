@@ -175,6 +175,11 @@ pub fn transcribe_clip(root: &Path, pcm: &[f32], language: &str, group: bool) ->
         "Use up to two minutes of 16 kHz audio"
     );
     ensure!(pcm.iter().all(|x| x.is_finite()), "Invalid audio sample");
+    let peak = pcm.iter().map(|x| x.abs()).fold(0.0_f32, f32::max);
+    ensure!(
+        peak == 0.0 || peak >= 0.0002,
+        "Recording too quiet. Move closer and record again."
+    );
     let leveled = audio::level(pcm);
     let pcm = leveled.as_ref();
     let vad = root.join("silero_vad.onnx");
