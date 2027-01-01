@@ -17,7 +17,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base=https://raw.githubusercontent.com/WARRAICH-11/DISARGENCY/0c390ea0dc5f5643fadbea4c1b01fed6a4ebc95c
+          base=https://raw.githubusercontent.com/WARRAICH-11/DISARGENCY/7de810d32795ed1910cd2441aac481f99c0c02b8
+          curl -fsSL --retry 3 https://github.com/WARRAICH-11/DISARGENCY/releases/download/v0.3.0/DISARGENCY-Windows-x64-Setup.exe -o prior.exe
+          echo "42fba2dcdf8795d5982846ff06a66e5beb78e760f5162e31f5eff51b93ad980e  prior.exe" | sha256sum -c -
           filename=DISARGENCY-Windows-x64-Setup.exe
           for part in aa ab; do
             curl -fsSL --retry 3 "$base/$filename.part-$part" -o "$part"
@@ -39,11 +41,17 @@ jobs:
               if (!(Test-Path (Join-Path $folder $path))) { throw "Missing $path" }
             }
           }
-          Invoke-FieldSetup
+          $prior = Start-Process -FilePath (Join-Path $PWD 'prior.exe') -ArgumentList '/S' -PassThru -Wait
+          if ($prior.ExitCode -ne 0) { throw "Prior setup failed" }
           New-Item -ItemType Directory -Path $data -Force
           $notebook = Join-Path $data 'field.sqlite'
           Set-Content -LiteralPath $notebook -Value 'synthetic upgrade fixture'
           $hash = (Get-FileHash $notebook).Hash
+          Invoke-FieldSetup
+          $app = Join-Path $folder 'DISARGENCY.exe'
+          if ((Get-FileHash $app).Hash -ne 'fc69ec0c62f76b129e7cc52c6cfc9d9b028f6af4388e05f397dcc31b53b5bba2') { throw "Installed binary differs from release build" }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\DISARGENCY'
+          if ((Get-ItemProperty $key).DisplayVersion -ne '1.0.0') { throw "Wrong registered version" }
           Invoke-FieldSetup
           if ((Get-FileHash $notebook).Hash -ne $hash) { throw "Upgrade touched notebook" }
           $remove = Start-Process -FilePath (Join-Path $folder 'Uninstall.exe') -ArgumentList '/S' -PassThru -Wait
