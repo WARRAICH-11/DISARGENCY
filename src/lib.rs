@@ -223,27 +223,54 @@ pub fn transcribe_clip(root: &Path, pcm: &[f32], language: &str, group: bool) ->
         .map_err(|e| anyhow!("{lang} ({label}) • install or check model: {e}"))?;
     let mut groups = voices::Groups::default();
     let mut out = String::new();
-    for (start, end) in ranges {
+    // Preserve sentence context through short pauses. When speaker grouping
+    // is requested, keep independent boundaries and avoid repeated audio.
+    let windows = if group {
+        ranges
+            .iter()
+            .enumerate()
+            .map(|(i, &(start, end))| {
+                let left = if i == 0 {
+                    0
+                } else {
+                    (ranges[i - 1].1 + start) / 2
+                };
+                let right = ranges
+                    .get(i + 1)
+                    .map_or(pcm.len(), |next| (end + next.0) / 2);
+                (
+                    start,
+                    end,
+                    left.max(start.saturating_sub(4800)),
+                    right.min(end + 4800),
+                )
+            })
+            .collect::<Vec<_>>()
+    } else {
+        vec![(ranges[0].0, ranges.last().unwrap().1, 0, pcm.len())]
+    };
+    for (start, end, left, right) in windows {
         let mut tx = Transcription::new(&model, &lang, 4).map_err(anyhow::Error::msg)?;
-        tx.push(&pcm[start.saturating_sub(3200)..(end + 3200).min(pcm.len())]);
+        tx.push(&pcm[left..right]);
         tx.finish();
-        let mut line = String::new();
-        for w in tx.flatten() {
-            if !w.join && !line.is_empty() {
-                line.push(' ')
+        for piece in tx {
+            let Some(first) = piece.first() else { continue };
+            let timestamp = left as f32 / 16000. + first.start;
+            let mut line = String::new();
+            for w in piece {
+                if !w.join && !line.is_empty() {
+                    line.push(' ')
+                }
+                line.push_str(&w.text)
             }
-            line.push_str(&w.text)
-        }
-        if !line.is_empty() {
-            let speaker = if group {
-                format!(" • {}", groups.label(&pcm[start..end]))
-            } else {
-                String::new()
-            };
-            out += &format!(
-                "[{:.1}s • {lang} {label}{speaker}] {line}\n",
-                start as f32 / 16000.
-            );
+            if !line.is_empty() {
+                let speaker = if group {
+                    format!(" • {}", groups.label(&pcm[start..end]))
+                } else {
+                    String::new()
+                };
+                out += &format!("[{:.1}s • {lang} {label}{speaker}] {line}\n", timestamp);
+            }
         }
     }
     ensure!(!out.is_empty(), "Could not transcribe speech");
