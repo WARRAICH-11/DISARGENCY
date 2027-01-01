@@ -1,0 +1,35 @@
+name: Attach verified iOS simulator build
+on:
+  push:
+    branches: [package-ios-1.0]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_RUN: '53086274995'
+      BUILD_COMMIT: 'd6affcad038550a23bd2ab9b4fc3499d607d719b'
+    steps:
+      - name: Require a passing native build and an unpublished release
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" | jq -e --arg sha "$BUILD_COMMIT" \
+            '.head_sha == $sha and .conclusion == "success" and .path == ".github/workflows/ios.yml"'
+          test "$(gh release view v1.0.0 --json isDraft --jq .isDraft)" = true
+      - name: Check the simulator archive and attach it separately from phone installers
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD_RUN" -n ios-simulator
+          file=DISARGENCY-iOS-Simulator.zip
+          unzip -tq "$file"
+          unzip -Z1 "$file" > entries
+          for entry in Disargency Info.plist PrivacyInfo.xcprivacy ar.tzf en-es-it-pt.tzf hi-mr-ur.tzf fr-de.tzf; do
+            grep -Fx "Disargency.app/$entry" entries
+          done
+          sha256sum "$file" > "$file.sha256"
+          gh release upload v1.0.0 "$file" "$file.sha256"
