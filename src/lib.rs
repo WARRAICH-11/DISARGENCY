@@ -427,3 +427,33 @@ pub unsafe extern "C" fn field_free(ptr: *mut c_char) {
         drop(unsafe { CString::from_raw(ptr) })
     }
 }
+
+#[cfg(test)]
+mod merge_tests {
+    use super::*;
+    fn record(n: u8, concern: &str) -> Entry {
+        Entry {
+            id: format!("{n:048x}"),
+            time: 1,
+            note: Note {
+                concern: concern.into(),
+                reviewed: true,
+                ..Note::default()
+            },
+        }
+    }
+
+    #[test]
+    fn conflict_rolls_back_the_whole_exchange() -> Result<()> {
+        let mut db = Vault::unlock(":memory:", "local test phrase")?;
+        db.merge(vec![record(1, "پانی")])?;
+        assert!(
+            db.merge(vec![record(2, "ماء"), record(1, "water")])
+                .is_err()
+        );
+        assert_eq!(db.list()?.len(), 1);
+        assert_eq!(db.list()?[0].note.concern, "پانی");
+        assert_eq!(db.merge(vec![record(1, "پانی"), record(2, "ماء")])?, 1);
+        Ok(())
+    }
+}
