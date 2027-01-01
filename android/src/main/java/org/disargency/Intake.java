@@ -33,6 +33,24 @@ public class Intake extends Activity {
     android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
     Runnable lock=()->{recording=false;finish();};
     boolean working;
+    boolean pickerOpen;
+    @Override protected void onStop(){
+        super.onStop();
+        if(!pickerOpen && !isChangingConfigurations()){
+            recording=false;
+            pass.setText("");secret.setText("");token.setText("");history.setText("");
+            finish();
+        }
+    }
+    void openPicker(Intent intent,int code){
+        try{
+            pickerOpen=true;
+            startActivityForResult(intent,code);
+        }catch(android.content.ActivityNotFoundException e){
+            pickerOpen=false;
+            message("No document picker available on this device");
+        }
+    }
     @Override public void onUserInteraction(){
         super.onUserInteraction();
         timer.removeCallbacks(lock);
@@ -45,7 +63,7 @@ public class Intake extends Activity {
     void choose(int request){
         if(request==12&&!consent.isChecked()){message("Confirm audio permission first");return;}
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
-        startActivityForResult(i,request);
+        openPicker(i,request);
     }
     void message(String text){
         status.setText(text);
@@ -173,6 +191,11 @@ public class Intake extends Activity {
         history=new TextView(this);
         form.addView(status);
         form.addView(history);
+        pass.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){history.setText("");}
+            public void afterTextChanged(android.text.Editable e){}
+        });
         button("Offline phrasebook").setOnClickListener(v->{
             try(BufferedReader reader=new BufferedReader(new InputStreamReader(getAssets().open("phrases.tsv"),"UTF-8"))){
                 StringBuilder lines=new StringBuilder();
@@ -209,10 +232,11 @@ public class Intake extends Activity {
         intent.setType(exporting?"application/octet-stream":"*/*");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         if(exporting)intent.putExtra(Intent.EXTRA_TITLE,"handoff.bundle");
-        startActivityForResult(intent,exporting?10:11);
+        openPicker(intent,exporting?10:11);
     }
     protected void onActivityResult(int code,int result,Intent intent){
         super.onActivityResult(code,result,intent);
+        pickerOpen=false;
         if(code>=10&&code<=14&&result==RESULT_OK&&intent!=null&&intent.getData()!=null){
             transfer=intent.getData();
             run(new String[]{"export","import","wav","install","pack"}[code-10]);
