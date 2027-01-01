@@ -1,0 +1,34 @@
+name: Sign iOS for App Store Connect
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-15
+    environment: apple-distribution
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          brew install xcodegen
+          rustup target add aarch64-apple-ios
+          bash scripts/models.sh
+          cargo build --locked --lib --release --target aarch64-apple-ios
+          (cd ios && xcodegen generate)
+      - name: Sign and check the exported archive
+        run: bash scripts/sign-ios.sh
+        env:
+          IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
+          IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+          IOS_PROFILE_B64: ${{ secrets.IOS_PROFILE_B64 }}
+          IOS_P12_B64: ${{ secrets.IOS_P12_B64 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-distribution
+          path: ${{ runner.temp }}/DISARGENCY.ipa
+          if-no-files-found: error
+          retention-days: 3
