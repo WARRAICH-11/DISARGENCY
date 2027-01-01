@@ -76,8 +76,11 @@ struct Intake: View {
         NavigationStack {
             Form {
                 Section {
-                    Image("field").resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 12))
-                    Text("Evaluation • Synthetic data only").foregroundStyle(.secondary)
+                    Image(decorative: "field").resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 12))
+                    Label("Offline notebook", systemImage: "lock.shield")
+                        .foregroundStyle(.teal).font(.headline)
+                    Text("Verify every transcript with the speaker. No diagnosis or emergency dispatch.")
+                        .font(.footnote).foregroundStyle(.secondary)
                     SecureField("Notebook passphrase (12+ characters)", text: $pass)
                     Button("Open notebook") { call("list") }
                     NavigationLink("Offline phrasebook") { Phrasebook() }
@@ -95,6 +98,17 @@ struct Intake: View {
                 Button("Clear workspace view", role: .destructive) { lock() }
             }
             .disabled(busy)
+            .scrollDismissesKeyboard(.interactively)
+            .autocorrectionDisabled()
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                                        to: nil, from: nil, for: nil)
+                    }
+                }
+            }
             .navigationTitle("DISARGENCY")
             .tint(.teal)
             .safeAreaInset(edge: .bottom) {
@@ -165,8 +179,10 @@ struct Intake: View {
                 if recorder == nil { record() } else { stop() }
             }.disabled(!consent)
             Button("Import 16 kHz mono WAV") { pick("wav") }.disabled(!consent || recorder != nil)
-            Text("Review the transcript and label speakers")
-            TextEditor(text: $turns).frame(minHeight: 96)
+            }
+        Section("Review the transcript and label speakers") {
+            TextEditor(text: $turns).frame(minHeight: 110)
+                .accessibilityLabel("Editable transcript").privacySensitive()
             Button("Translate English to Spanish") { call("translate") }.disabled(turns.isEmpty || recorder != nil)
             Button("Install English to Spanish .argosmodel") { pick("install") }.disabled(recorder != nil)
         }
