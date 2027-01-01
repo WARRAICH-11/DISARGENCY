@@ -104,7 +104,7 @@ The host mobile bridge test uses speech from three separate recordings. Provide 
 python3 tests/mobile.py translate-en_es-1_0.argosmodel models/ar.tzf.gz ur.wav en.wav ar.wav
 ```
 
-To reproduce the [release checks](VERIFICATION.md), put the three downloads and SHA256SUMS in one directory. Install the Windows build in a clean account or Wine prefix. With Python 3.10+ and the pinned models available, compare the installation and archives against this checkout.
+To reproduce the [release checks](VERIFICATION.md), put the Android, Linux and Windows downloads and SHA256SUMS in one directory. Include the optional iOS simulator ZIP and its .sha256 file to validate the Apple bundle and bundled models too. Install the Windows build in a clean account or Wine prefix. With Python 3.10+ and the pinned models available, compare the installation and archives against this checkout.
 
 ```sh
 python3 tests/release.py /path/to/downloads /path/to/installed/DISARGENCY

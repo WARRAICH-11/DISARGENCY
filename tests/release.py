@@ -53,3 +53,21 @@ with (zipfile.ZipFile(folder / "DISARGENCY-Android-arm64.apk") as apk,
         check(linux.extractfile(f"DISARGENCY/{name}"), expected, f"Linux {name}")
         check((windows / name).open("rb"), expected, f"Windows {name}")
 print("Release files, guides and speech resources verified.")
+
+# The simulator is distributed separately because it cannot be installed on phones.
+sim = folder / "DISARGENCY-iOS-Simulator.zip"
+if sim.exists():
+    import plistlib
+    checksum = sim.name + ".sha256"
+    if (folder / checksum).read_bytes() != (repo / checksum).read_bytes():
+        raise ValueError("Unexpected simulator checksum manifest")
+    check(sim.open("rb"), (repo / checksum).read_text().split()[0], sim.name)
+    with zipfile.ZipFile(sim) as archive:
+        prefix = "Disargency.app/"
+        plist = plistlib.loads(archive.read(prefix + "Info.plist"))
+        if plist["CFBundleIdentifier"] != "org.disargency.field" or plist["DTPlatformName"] != "iphonesimulator":
+            raise ValueError("Wrong Apple application or platform")
+        for name in resources:
+            with (repo / "models" / name).open("rb") as model:
+                check(archive.open(prefix + name), digest(model), f"iOS {name}")
+    print("iOS Simulator identity, checksum and speech resources verified.")
