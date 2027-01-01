@@ -25,9 +25,23 @@ jobs:
         run: |
           sudo chown "$USER" /dev/kvm
           sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
-          echo no | avdmanager create avd --force -n field -k 'system-images;android-35;google_apis;x86_64'
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force -n field -d pixel_6 -k 'system-images;android-35;google_apis;x86_64'
+          if ! test -f "$ANDROID_AVD_HOME/field.ini"; then
+            ini=$(find "$HOME" -name field.ini -print -quit)
+            test -n "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx field
           "$ANDROID_HOME/emulator/emulator" -avd field -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
-          timeout 300 adb wait-for-device
+          pid=$!
+          for i in {1..90}; do
+            kill -0 "$pid"
+            if adb devices | grep -q emulator; then break; fi
+            sleep 1
+          done
+          timeout 60 adb wait-for-device
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
           adb shell input keyevent 82
           adb shell wm size 1200x2800

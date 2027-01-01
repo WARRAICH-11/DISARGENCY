@@ -23,11 +23,12 @@ targets:
       - path: ../models/tinylid.bin
         buildPhase: resources
     dependencies:
-      - framework: ../target/aarch64-apple-ios/release/libdisargency.a
-        embed: false
+      - sdk: CoreFoundation.framework
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework
     settings:
+      LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../target/aarch64-apple-ios/release"
+      OTHER_LDFLAGS: "$(inherited) -ldisargency"
       PRODUCT_BUNDLE_IDENTIFIER: org.disargency.field
       MARKETING_VERSION: 0.3.0
       CURRENT_PROJECT_VERSION: 3
