@@ -13,7 +13,7 @@ VIAddVersionKey "FileVersion" "1.0.0"
 VIAddVersionKey "LegalCopyright" "DISARGENCY contributors · Apache 2.0"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Install DISARGENCY"
-!define MUI_WELCOMEPAGE_TEXT "An offline field notebook for this Windows account.$\r$\n$\r$\nEvaluation build for fictional records. Verify every transcript with the speaker. No clinical decisions or emergency dispatch.$\r$\n$\r$\nSetup preserves existing notebooks."
+!define MUI_WELCOMEPAGE_TEXT "An offline field notebook for this Windows account.$\r$\n$\r$\nVerify every transcript with the speaker. DISARGENCY does not diagnose conditions or dispatch help.$\r$\n$\r$\nSetup preserves existing notebooks."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\DISARGENCY.exe"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE"
@@ -44,7 +44,11 @@ Section "Application"
   File "..\models\fr-de.tzf"
 !endif
   SetOutPath "$INSTDIR"
+  ClearErrors
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+  IfErrors 0 +3
+  SetErrorLevel 1
+  Abort "Cannot install the uninstaller. Check available storage and folder permissions."
   CreateShortcut "$SMPROGRAMS\DISARGENCY.lnk" "$INSTDIR\DISARGENCY.exe"
   CreateShortcut "$DESKTOP\DISARGENCY.lnk" "$INSTDIR\DISARGENCY.exe"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "DISARGENCY"
