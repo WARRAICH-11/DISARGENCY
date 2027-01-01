@@ -56,6 +56,10 @@ struct Intake: View {
     @State private var token = ""
     @State private var status = ""
     @State private var history = ""
+    @State private var search = ""
+    private var filtered: [String] {
+        history.components(separatedBy: "\n\n").filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }
+    }
     @State private var language = ""
     @State private var reviewed = false
     @State private var consent = false
@@ -93,7 +97,15 @@ struct Intake: View {
                     Toggle("Verified and consented to storage", isOn: $reviewed)
                     Button("Save locally") { call("save") }.disabled(!reviewed || concern.isEmpty)
                 }.disabled(recorder != nil)
-                if !history.isEmpty { Section("Saved on this device") { Text(history) } }
+                if !history.isEmpty {
+                    Section("Saved on this device") {
+                        TextField("Search saved notes", text: $search)
+                        ForEach(Array(filtered.enumerated()), id: \.offset) { entry in
+                            Text(entry.element).privacySensitive()
+                        }
+                        if filtered.isEmpty { Text("No matching records") }
+                    }
+                }
                 handoff.disabled(recorder != nil)
                 Button("Clear workspace view", role: .destructive) { lock() }
             }
@@ -117,6 +129,7 @@ struct Intake: View {
                         .padding().frame(maxWidth: .infinity).background(.regularMaterial)
                 }
             }
+            .onChange(of: pass) { _ in history = ""; search = "" }
             .onChange(of: [turns, concern, location, action]) { _ in reviewed = false }
             .onAppear {
                 do {
@@ -219,7 +232,7 @@ struct Intake: View {
         recorder?.stop(); recorder = nil
         try? AVAudioSession.sharedInstance().setActive(false)
         if !busy { discardFiles() }
-        pass = ""; secret = ""; token = ""; history = ""; endpoint = ""; document = nil
+        pass = ""; secret = ""; token = ""; history = ""; search = ""; endpoint = ""; document = nil
         status = ""; clear()
     }
     private func discardFiles() {
