@@ -54,6 +54,19 @@ export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
 bash scripts/package-android.sh
 ```
 
+## iOS simulator
+
+Download the [1.0 simulator ZIP](https://github.com/WARRAICH-11/DISARGENCY/releases/download/v1.0.0/DISARGENCY-iOS-Simulator.zip) and its [checksum](https://github.com/WARRAICH-11/DISARGENCY/releases/download/v1.0.0/DISARGENCY-iOS-Simulator.zip.sha256) on an Apple Silicon Mac with Xcode and a compatible iOS Simulator runtime. This build targets arm64 Simulator and cannot be installed on an iPhone. Open Simulator and boot one iPhone before running these commands in the download directory.
+
+```sh
+shasum -a 256 -c DISARGENCY-iOS-Simulator.zip.sha256
+ditto -x -k DISARGENCY-iOS-Simulator.zip ./DISARGENCY-iOS
+xcrun simctl install booted ./DISARGENCY-iOS/Disargency.app
+xcrun simctl launch booted org.disargency.field
+```
+
+Use a fictional note for testing. Save a multilingual encounter and verify it after reopening the app. The [iOS workflow](.github/workflows/ios.yml) and [Swift bridge check](ios/Tests/BridgeCheck.swift) document how to repeat the automated checks from source.
+
 ## iOS source
 
 Use macOS, Xcode, XcodeGen and a physical ARM64 test device. Configure a signing team and a unique bundle identifier in Xcode. The iOS workflow also provides an unsigned device build, a simulator launch check and a Swift test that calls Rust with the packaged models. It verifies synthetic WAV transcription and a multilingual encrypted round-trip.

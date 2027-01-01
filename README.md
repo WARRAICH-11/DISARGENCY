@@ -36,7 +36,7 @@ In a comparison of 84 held-out read-speech clips, the Urdu word error rate fell 
 | Windows x64 | Check the [installer hash](SHA256SUMS), close any running copy, run the unsigned EXE and open DISARGENCY from the Start menu. Updates and uninstall preserve the notebook in `%LOCALAPPDATA%\DISARGENCY`. |
 | Android 8+ ARM64 | Verify the signed APK against the [original certificate fingerprint](SIGNING.md#android). Microphone permission is optional for typed intake and file import. |
 | Linux x86-64 | Back up the old notebook, extract into a new private writable folder and run `./Start`. Use X11 or XWayland with OpenGL. Live capture requires FFmpeg with PulseAudio. |
-| iPhone and iPad | [Build the SwiftUI client](BUILD.md#ios-source) with Xcode and an Apple signing team. There is no signed iOS download. |
+| iPhone and iPad | [Build the SwiftUI client](BUILD.md#ios-source) with Xcode and an Apple signing team. For a Mac with Apple Silicon and Xcode, [download the simulator app](https://github.com/WARRAICH-11/DISARGENCY/releases/download/v1.0.0/DISARGENCY-iOS-Simulator.zip) and follow [the simulator instructions](BUILD.md#ios-simulator). There is no signed iPhone installer. |
 
 Use a long, unique notebook passphrase and keep it safe. There is no password reset. Record up to 30 seconds or import a mono 16 kHz PCM16 WAV up to two minutes long. Check the language, wording, negations and meeting point with the speaker before saving.
 
