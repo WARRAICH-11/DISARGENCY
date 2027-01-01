@@ -182,6 +182,7 @@ struct Intake: View {
         }
     }
 
+    @ViewBuilder
     private var voice: some View {
         Section("Voice capture") {
             Picker("Language", selection: $language) {
