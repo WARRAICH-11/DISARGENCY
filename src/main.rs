@@ -145,7 +145,7 @@ impl eframe::App for Field {
         }
         egui::TopBottomPanel::bottom("info").frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(12)).show(ctx,|ui|{
 if !self.status.is_empty(){ui.colored_label(TEAL,RichText::new(&self.status).strong());}
-ui.small("Evaluation build    /    Use synthetic data only    •    No automated clinical decisions");
+ui.small("Offline notebook    /    Confirm names, numbers and locations    •    No diagnosis or emergency dispatch");
 });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::from_rgb(240,246,245)).inner_margin(20)).show(ctx,|ui|{
 egui::ScrollArea::vertical().show(ui,|ui|{
@@ -248,7 +248,7 @@ if let Some(j)=&self.job{
 ctx.request_repaint_after(std::time::Duration::from_millis(100));
 if j.is_finished(){
 match self.job.take().unwrap().join().unwrap_or_else(|_|Err(anyhow::anyhow!("Speech engine stopped"))){
-Ok(s)=>{self.note.turns+=&s;self.note.reviewed=false;self.status="Draft ready. Check language, negations and locations.".into()}
+Ok(s)=>{self.note.turns+=&s;self.note.reviewed=false;self.status="Draft ready. Confirm names, numbers, negations and locations.".into()}
 Err(e)=>self.status=e.to_string()
 }}
 }
@@ -315,7 +315,7 @@ input(ui,"Bundle path   /   use a new file for export",&mut self.path);
 ui.label("Transfer passphrase   /   12+ characters");
 ui.add(TextEdit::singleline(&mut self.secret).password(true));
 ui.checkbox(&mut self.share,"I have permission to share all saved notes.");
-if self.share && button(ui,"Export all notes"){self.status=v.export(self.path.as_ref(),&self.secret).map(|_|"Bundle written. Delivery unconfirmed.".into()).unwrap_or_else(|e|e.to_string());self.secret.clear()}
+if self.share && button(ui,"Export all notes"){self.share=false;self.status=v.export(self.path.as_ref(),&self.secret).map(|_|"Bundle written. Delivery unconfirmed.".into()).unwrap_or_else(|e|e.to_string());self.secret.clear()}
 ui.collapsing("HTTPS sync",|ui|{
 input(ui,"Dedicated HTTPS object URL",&mut self.url);
 ui.label("Device token");ui.add(TextEdit::singleline(&mut self.token).password(true));
@@ -327,7 +327,7 @@ if self.share && button(ui,"Sync all notes"){
     self.status="Syncing. Locking hides the notebook but does not cancel a transfer.".into();
 }
 });
-if button(ui,"Import bundle"){self.status=v.import(self.path.as_ref(),&self.secret).map(|n|format!("{n} new notes")).unwrap_or_else(|e|e.to_string());self.secret.clear()}
+if button(ui,"Import bundle"){self.share=false;self.status=v.import(self.path.as_ref(),&self.secret).map(|n|format!("{n} new notes")).unwrap_or_else(|e|e.to_string());self.secret.clear()}
 }
 }
 });
