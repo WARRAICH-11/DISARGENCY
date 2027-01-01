@@ -1,6 +1,17 @@
 # Build and test
 
-Use stable Rust 1.101, a C toolchain and Git. Download the six-language pack with `bash scripts/models.sh` while online. The script checks the upstream archives against pinned SHA-256 digests. No weights, credentials or signing keys are tracked on main.
+Use stable Rust 1.101, a C toolchain and Git. Download the eight-language pack with `bash scripts/models.sh` while online. The script checks the upstream archives against pinned SHA-256 digests. No weights, credentials or signing keys are tracked on main.
+
+## Windows x64 installer
+
+Use an x86-64 Linux build host with MinGW-w64 GCC (POSIX), NSIS 3.11 with amd64-unicode support and Rust. Confirm `x86_64-w64-mingw32-gcc` and `makensis` are on PATH. The script builds the Windows executable and embeds the model files with the guide and licenses.
+
+```sh
+rustup target add x86_64-pc-windows-gnu
+bash scripts/package-windows.sh
+```
+
+The output is `target/DISARGENCY-Windows-x64-Setup.exe`. Use a clean Windows account or isolated Wine prefix for installer tests. Check installation, offline WAV transcription, save, unlock, upgrade, and uninstallation with a synthetic notebook.
 
 ## Linux desktop
 
@@ -31,7 +42,7 @@ For a debug APK with Gradle 8.9, run the following.
 ```sh
 mkdir -p android/src/main/{jniLibs/arm64-v8a,assets}
 cp target/aarch64-linux-android/release/libdisargency.so android/src/main/jniLibs/arm64-v8a/
-cp assets/* models/{en-es-it-pt.tzf,fr-de.tzf,silero_vad.onnx,tinylid.bin} android/src/main/assets/
+cp assets/{field.png,phrases.tsv} models/{en-es-it-pt.tzf,hi-mr-ur.tzf,ar.tzf,fr-de.tzf,silero_vad.onnx,tinylid.bin} android/src/main/assets/
 gradle -p android assembleDebug
 ```
 
@@ -45,7 +56,7 @@ bash scripts/package-android.sh
 
 ## iOS source
 
-Use macOS, Xcode, XcodeGen and a physical ARM64 test device. Configure a signing team and a unique bundle identifier in Xcode. This target has not been compiled here.
+Use macOS, Xcode, XcodeGen and a physical ARM64 test device. Configure a signing team and a unique bundle identifier in Xcode. The iOS workflow also provides an unsigned build and simulator launch check.
 
 ```sh
 rustup target add aarch64-apple-ios
@@ -70,6 +81,18 @@ for voice in slt kal; do
   ffmpeg -loglevel error -f lavfi -i "flite=text='I need clean drinking water and a safe place to sleep tonight. Please meet me near the old school.':voice=$voice" -ar 16000 "$voice.wav"
 done
 .venv/bin/python tests/voices.py slt.wav kal.wav
+```
+
+The host mobile bridge test uses speech from three separate recordings. Provide mono 16 kHz PCM16 WAV files in Urdu, English and Arabic, plus the original Argos English to Spanish v1.0 model and the pinned Arabic archive fetched by the model script. It checks automatic and manual transcription, file integrity, Unicode persistence, repeated handoff and sync preconditions.
+
+```sh
+python3 tests/mobile.py translate-en_es-1_0.argosmodel models/ar.tzf.gz ur.wav en.wav ar.wav
+```
+
+To reproduce the [release checks](VERIFICATION.md), put the three downloads and SHA256SUMS in one directory. Install the Windows build in a clean account or Wine prefix. With Python 3.10+ and the pinned models available, compare the installation and archives against this checkout.
+
+```sh
+python3 tests/release.py /path/to/downloads /path/to/installed/DISARGENCY
 ```
 
 Before a field pilot, test permissions, lifecycle interruptions, accessibility, local dialects, low storage and power loss on physical devices. Obtain independent clinical, safeguarding and security review. No real records in test reports or issues.

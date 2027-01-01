@@ -40,7 +40,7 @@ class Endpoint(http.server.BaseHTTPRequestHandler):
 with tempfile.TemporaryDirectory() as tmp:
     cert, key = tmp + "/cert.pem", tmp + "/key.pem"
     subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1",
-                    "-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost",
+                    "-addext","basicConstraints=critical,CA:FALSE","-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost",
                     "-keyout",key,"-out",cert],check=True,stderr=subprocess.PIPE)
     os.environ["SSL_CERT_FILE"] = cert
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -61,4 +61,9 @@ with tempfile.TemporaryDirectory() as tmp:
             except RuntimeError:
                 pass
         assert client.request("GET")[1] == b"fixture"
+        Endpoint.data = None
+        subprocess.run(["cargo", "test", "--locked", "--release", "--lib", "encrypted_https_exchange"],
+                       check=True, env={**os.environ, "FIELD_TEST_LOOPBACK_URL": url,
+                                       "FIELD_TEST_LOOPBACK_CERT": cert})
+        assert Endpoint.data and all(s.encode() not in Endpoint.data for s in ("پانی","ماء"))
         server.shutdown()

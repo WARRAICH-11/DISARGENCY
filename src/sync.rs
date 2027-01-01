@@ -92,3 +92,67 @@ pub(crate) fn client(timeout: u64) -> ureq::Agent {
         .build()
         .new_agent()
 }
+
+#[cfg(test)]
+mod transport_tests {
+    use super::*;
+
+    // The fixture creates one local TLS endpoint and trusts its temporary
+    // certificate for this isolated agent only. Production uses WebPKI roots.
+    #[test]
+    fn encrypted_https_exchange() -> Result<()> {
+        let mut a = Vault::unlock(":memory:", "test local password A")?;
+        let key = "independent test transfer password";
+        for url in [
+            "http://localhost/test",
+            "https://user@localhost/test",
+            "https://localhost/test?token=in-url",
+            "https://localhost/",
+        ] {
+            assert!(a.sync(url, "active", key).is_err());
+        }
+        assert!(a.sync("https://localhost/test", "", key).is_err());
+        let Ok(url) = std::env::var("FIELD_TEST_LOOPBACK_URL") else {
+            // Invoked by tests/https_test.py, which owns the ephemeral server.
+            return Ok(());
+        };
+        ensure!(url.starts_with("https://localhost:"), "Loopback only");
+        let pem = fs::read(std::env::var("FIELD_TEST_LOOPBACK_CERT")?)?;
+        let cert = ureq::tls::Certificate::from_pem(&pem)?;
+        let tls = ureq::tls::TlsConfig::builder()
+            .unversioned_rustls_crypto_provider(std::sync::Arc::new(
+                rustls::crypto::ring::default_provider(),
+            ))
+            .root_certs(ureq::tls::RootCerts::new_with_certs(&[cert]))
+            .build();
+        let agent = ureq::Agent::config_builder()
+            .tls_config(tls)
+            .https_only(true)
+            .max_redirects(0)
+            .http_status_as_error(false)
+            .timeout_global(Some(Duration::from_secs(10)))
+            .proxy(None)
+            .build()
+            .new_agent();
+        let mut b = Vault::unlock(":memory:", "test local password B")?;
+        for (db, text) in [(&mut a, "پانی"), (&mut b, "ماء")] {
+            db.save(Note {
+                concern: text.into(),
+                reviewed: true,
+                ..Default::default()
+            })?;
+        }
+        assert_eq!(a.exchange(&agent, &url, "active", key)?, 0);
+        assert!(b.exchange(&agent, &url, "revoked", key).is_err());
+        assert!(
+            b.exchange(&agent, &url, "active", "wrong test transfer password")
+                .is_err()
+        );
+        assert_eq!(b.list()?.len(), 1);
+        assert_eq!(b.exchange(&agent, &url, "active", key)?, 1);
+        assert_eq!(a.exchange(&agent, &url, "active", key)?, 1);
+        assert_eq!(b.exchange(&agent, &url, "active", key)?, 0);
+        assert_eq!(a.list()?.len(), 2);
+        Ok(())
+    }
+}
