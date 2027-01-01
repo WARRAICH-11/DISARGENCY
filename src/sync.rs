@@ -21,6 +21,7 @@ impl Vault {
             secret.chars().count() >= 12,
             "Use at least 12 characters for the shared transfer password"
         );
+        self.check_transfer_password(secret)?;
         let agent = client(40);
         self.exchange(&agent, url, token, secret)
     }

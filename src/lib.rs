@@ -137,6 +137,18 @@ impl Vault {
         }
         Ok(entries)
     }
+    fn check_transfer_password(&self, secret: &str) -> Result<()> {
+        let (salt, check): (Vec<u8>, Vec<u8>) =
+            self.db
+                .query_row("SELECT salt,checkval FROM header WHERE id=1", [], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })?;
+        ensure!(
+            open(&key(secret, &salt)?, &check).is_err(),
+            "Use a separate transfer password"
+        );
+        Ok(())
+    }
     fn bundle(&self, secret: &str) -> Result<Vec<u8>> {
         let salt = Cipher::generate_nonce(&mut OsRng);
         let body = seal(&key(secret, &salt)?, &serde_json::to_vec(&self.list()?)?)?;
@@ -144,7 +156,9 @@ impl Vault {
     }
     pub fn export(&self, path: &Path, secret: &str) -> Result<()> {
         use std::io::Write;
+        self.check_transfer_password(secret)?;
         let body = self.bundle(secret)?;
+        ensure!(body.len() <= 16 * 1024 * 1024, "Bundle exceeds 16 MiB");
         let mut file = fs::File::create_new(path)?;
         file.write_all(&body)?;
         file.sync_all()?;
@@ -366,7 +380,7 @@ fn dispatch(raw: &str) -> Result<Value> {
         matches!(field("op"), "list" | "save" | "export" | "import" | "sync"),
         "Unknown operation"
     );
-    if matches!(field("op"), "export" | "import" | "sync") {
+    if matches!(field("op"), "export" | "sync") {
         ensure!(
             field("pass") != field("secret"),
             "Use a separate transfer password"
