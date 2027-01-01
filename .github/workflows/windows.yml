@@ -1,0 +1,53 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-validation]
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Assemble and verify the Windows release
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://raw.githubusercontent.com/WARRAICH-11/DISARGENCY/0c390ea0dc5f5643fadbea4c1b01fed6a4ebc95c
+          filename=DISARGENCY-Windows-x64-Setup.exe
+          for part in aa ab; do
+            curl -fsSL --retry 3 "$base/$filename.part-$part" -o "$part"
+          done
+          cat aa ab > "$filename"
+          grep 'Windows-x64-Setup.exe' SHA256SUMS | sha256sum -c -
+      - name: Silent install, upgrade and remove
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $folder = Join-Path $env:LOCALAPPDATA 'Programs\DISARGENCY'
+          $data = Join-Path $env:LOCALAPPDATA 'DISARGENCY'
+          $setup = Join-Path $PWD 'DISARGENCY-Windows-x64-Setup.exe'
+          if ((Test-Path $folder) -or (Test-Path $data)) { throw "Use a clean runner" }
+          function Invoke-FieldSetup {
+            $process = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru -Wait
+            if ($process.ExitCode -ne 0) { throw "Setup exit code $($process.ExitCode)" }
+            foreach ($path in 'DISARGENCY.exe','Uninstall.exe','models\ar.tzf','models\hi-mr-ur.tzf','models\en-es-it-pt.tzf','models\fr-de.tzf','models\tinylid.bin','models\silero_vad.onnx') {
+              if (!(Test-Path (Join-Path $folder $path))) { throw "Missing $path" }
+            }
+          }
+          Invoke-FieldSetup
+          New-Item -ItemType Directory -Path $data -Force
+          $notebook = Join-Path $data 'field.sqlite'
+          Set-Content -LiteralPath $notebook -Value 'synthetic upgrade fixture'
+          $hash = (Get-FileHash $notebook).Hash
+          Invoke-FieldSetup
+          if ((Get-FileHash $notebook).Hash -ne $hash) { throw "Upgrade touched notebook" }
+          $remove = Start-Process -FilePath (Join-Path $folder 'Uninstall.exe') -ArgumentList '/S' -PassThru -Wait
+          Start-Sleep -Seconds 3
+          if ($remove.ExitCode -ne 0 -or (Test-Path (Join-Path $folder 'DISARGENCY.exe'))) { throw "Uninstall failed" }
+          if ((Get-FileHash $notebook).Hash -ne $hash) { throw "Uninstall touched notebook" }
+          Write-Output "Windows installation, upgrade and removal preserved the fixture"

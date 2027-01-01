@@ -48,11 +48,15 @@ jobs:
           adb shell wm density 220
       - name: Check the published ARM64 app
         run: |
-          base=https://raw.githubusercontent.com/WARRAICH-11/DISARGENCY/d6bc401815588bba6f04e7681bdfb11104ff6686/v0.3.0
-          curl -fsSL --retry 3 "$base/DISARGENCY-Android-arm64.apk" -o field.apk
-          echo "44f738ac39d79fe43c7acf6a49d4a8888ae955567b31c0960aa6343949376e4e  field.apk" | sha256sum -c -
+          set -euo pipefail
+          base=https://raw.githubusercontent.com/WARRAICH-11/DISARGENCY/0c390ea0dc5f5643fadbea4c1b01fed6a4ebc95c
+          for part in aa ab; do
+            curl -fsSL --retry 3 "$base/DISARGENCY-Android-arm64.apk.part-$part" -o "$part"
+          done
+          cat aa ab > DISARGENCY-Android-arm64.apk
+          grep 'Android-arm64.apk' SHA256SUMS | sha256sum -c -
           adb shell getprop ro.product.cpu.abilist
-          adb install field.apk
+          adb install DISARGENCY-Android-arm64.apk
           python3 tests/android_ui.py
       - name: Diagnostic output
         if: failure()
