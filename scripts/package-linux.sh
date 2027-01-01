@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 cargo build --locked --release --features desktop
 out=${1:-"$PWD/target/DISARGENCY-Linux-x86_64.tar.gz"}
 root=$(mktemp -d)
+trap 'rm -rf -- "$root"' EXIT
 app=$root/DISARGENCY
 mkdir -p "$app"/{models,scripts}
 cp assets/OFL.txt "$app"
@@ -20,4 +21,6 @@ cd "$(dirname "$0")"
 exec ./field
 LAUNCH
 chmod +x "$app/Start"
-tar -C "$root" -czf "$out" DISARGENCY
+epoch=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || echo 0)}
+tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" \
+    --mode='u+rwX,go-rwx' -C "$root" -czf "$out" DISARGENCY
