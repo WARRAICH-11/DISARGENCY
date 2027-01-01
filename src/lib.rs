@@ -185,10 +185,14 @@ pub fn transcribe_clip(root: &Path, pcm: &[f32], language: &str, group: bool) ->
                 if language == "ur-en" {
                     &["ur", "en"]
                 } else {
-                    &[]
+                    &["ur", "en", "ar", "es", "fr", "de", "it", "pt"]
                 },
             )
             .ok_or(anyhow!("Language unknown"))?;
+        ensure!(
+            p >= 0.20,
+            "Language uncertain. Select the language and try again."
+        );
         (l, format!("estimate {:.0}%", 100. * p))
     } else {
         (language.trim().to_owned(), "manual".to_string())
