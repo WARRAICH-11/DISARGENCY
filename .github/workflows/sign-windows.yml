@@ -1,0 +1,55 @@
+name: Sign Windows installer
+on: workflow_dispatch
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  sign:
+    if: startsWith(github.ref, 'refs/tags/v')
+    environment: windows-distribution
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the pinned unsigned installer before signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $file = "DISARGENCY-Windows-x64-Setup.exe"
+          gh release download "$env:GITHUB_REF_NAME" --pattern "$file"
+          if ($LASTEXITCODE -ne 0) { throw "Download failed" }
+          $expected = (Select-String -Path SHA256SUMS -SimpleMatch "  $file").Line.Split(' ')[0]
+          if ((Get-FileHash $file).Hash -ne $expected) { throw "Wrong release payload" }
+      - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\DISARGENCY-Windows-x64-Setup.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Require a trusted timestamp and matching publisher
+        env:
+          PUBLISHER: ${{ vars.SIGNING_PUBLISHER }}
+        run: |
+          $file = 'DISARGENCY-Windows-x64-Setup.exe'
+          $sig = Get-AuthenticodeSignature $file
+          if ($sig.Status -ne 'Valid' -or !$sig.TimeStamperCertificate -or !$env:PUBLISHER -or $sig.SignerCertificate.Subject -ne $env:PUBLISHER) {
+            throw "Authenticode signing or publisher verification failed"
+          }
+          $signed = "DISARGENCY-Windows-x64-Signed-Setup.exe"
+          Move-Item $file $signed
+          "$((Get-FileHash $signed).Hash.ToLower())  $signed" | Out-File -Encoding ascii "$signed.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-authenticode
+          path: DISARGENCY-Windows-x64-Signed-Setup.exe*
+          if-no-files-found: error
